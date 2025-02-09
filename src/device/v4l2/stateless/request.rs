@@ -3,12 +3,14 @@
 // found in the LICENSE file.
 
 use std::cell::RefCell;
+use std::fs::File;
 use std::os::fd::AsRawFd;
 use std::rc::Rc;
 
 use v4l2r::controls::ExtControlTrait;
 use v4l2r::controls::SafeExtControl;
 use v4l2r::ioctl;
+use v4l2r::memory::DmaBufHandle;
 
 use crate::device::v4l2::stateless::device::V4l2Device;
 use crate::device::v4l2::stateless::queue::V4l2CaptureBuffer;
@@ -35,14 +37,17 @@ impl InitRequestHandle {
             buffer,
         }
     }
+    fn which(&self) -> ioctl::CtrlWhich {
+        ioctl::CtrlWhich::Request(self.handle.as_raw_fd())
+    }
     fn ioctl<C, T>(&mut self, ctrl: C) -> &mut Self
     where
         C: Into<SafeExtControl<T>>,
         T: ExtControlTrait,
     {
-        let which = ioctl::CtrlWhich::Request(self.handle.as_raw_fd());
         let mut ctrl: SafeExtControl<T> = ctrl.into();
-        ioctl::s_ext_ctrls(&self.device, which, &mut ctrl).expect("Failed to set output control");
+        ioctl::s_ext_ctrls(&self.device, self.which(), &mut ctrl)
+            .expect("Failed to set output control");
         self
     }
     fn write(&mut self, data: &[u8]) -> &mut Self {
@@ -50,7 +55,9 @@ impl InitRequestHandle {
         self
     }
     fn submit(self) -> PendingRequestHandle {
-        self.buffer.submit(self.timestamp, self.handle.as_raw_fd());
+        self.buffer
+            .submit(self.timestamp, self.handle.as_raw_fd())
+            .expect("error needs handling");
         self.handle.queue().expect("Failed to queue request handle");
         PendingRequestHandle {
             device: self.device.clone(),
@@ -73,7 +80,7 @@ impl PendingRequestHandle {
 }
 
 struct DoneRequestHandle {
-    buffer: Rc<RefCell<V4l2CaptureBuffer>>,
+    buffer: Rc<RefCell<V4l2CaptureBuffer<DmaBufHandle<File>>>>,
 }
 
 impl DoneRequestHandle {
@@ -107,6 +114,12 @@ impl RequestHandle {
             Self::Init(handle) => handle.timestamp,
             Self::Pending(handle) => handle.timestamp,
             Self::Done(handle) => handle.buffer.borrow().timestamp(),
+            _ => panic!("ERROR"),
+        }
+    }
+    fn which(&self) -> ioctl::CtrlWhich {
+        match self {
+            Self::Init(handle) => handle.which(),
             _ => panic!("ERROR"),
         }
     }
@@ -166,6 +179,9 @@ impl V4l2Request {
     pub fn timestamp(&self) -> u64 {
         self.0.timestamp()
     }
+    pub fn which(&self) -> ioctl::CtrlWhich {
+        self.0.which()
+    }
     pub fn ioctl<C, T>(&mut self, ctrl: C) -> &mut Self
     where
         C: Into<SafeExtControl<T>>,
@@ -190,7 +206,7 @@ impl V4l2Request {
 }
 
 pub struct V4l2Result {
-    buffer: Rc<RefCell<V4l2CaptureBuffer>>,
+    buffer: Rc<RefCell<V4l2CaptureBuffer<DmaBufHandle<File>>>>,
 }
 
 impl V4l2Result {
