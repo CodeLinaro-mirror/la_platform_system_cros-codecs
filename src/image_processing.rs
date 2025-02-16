@@ -117,22 +117,8 @@ pub fn i4xx_copy(
     let uv_width = if sub_h { (width + 1) / 2 } else { width };
     let uv_height = if sub_v { (height + 1) / 2 } else { height };
 
-    copy_plane(
-        src_u,
-        src_u_stride,
-        dst_u,
-        dst_u_stride,
-        uv_width,
-        uv_height,
-    );
-    copy_plane(
-        src_v,
-        src_v_stride,
-        dst_v,
-        dst_v_stride,
-        uv_width,
-        uv_height,
-    );
+    copy_plane(src_u, src_u_stride, dst_u, dst_u_stride, uv_width, uv_height);
+    copy_plane(src_v, src_v_stride, dst_v, dst_v_stride, uv_width, uv_height);
 }
 
 /// Copies `src` into `dst` as I410, removing all padding and changing the layout from packed to
@@ -145,9 +131,7 @@ pub fn y410_to_i410(
     strides: [usize; 3],
     offsets: [usize; 3],
 ) {
-    let src_lines = src[offsets[0]..]
-        .chunks(strides[0])
-        .map(|line| &line[..width * 4]);
+    let src_lines = src[offsets[0]..].chunks(strides[0]).map(|line| &line[..width * 4]);
 
     let dst_y_size = width * 2 * height;
     let dst_u_size = width * 2 * height;
@@ -158,14 +142,11 @@ pub fn y410_to_i410(
     let dst_u_lines = dst_u_plane.chunks_mut(width * 2);
     let dst_v_lines = dst_v_plane.chunks_mut(width * 2);
 
-    for (src_line, (dst_y_line, (dst_u_line, dst_v_line))) in src_lines
-        .zip(dst_y_lines.zip(dst_u_lines.zip(dst_v_lines)))
-        .take(height)
+    for (src_line, (dst_y_line, (dst_u_line, dst_v_line))) in
+        src_lines.zip(dst_y_lines.zip(dst_u_lines.zip(dst_v_lines))).take(height)
     {
         for (src, (dst_y, (dst_u, dst_v))) in src_line.chunks(4).zip(
-            dst_y_line
-                .chunks_mut(2)
-                .zip(dst_u_line.chunks_mut(2).zip(dst_v_line.chunks_mut(2))),
+            dst_y_line.chunks_mut(2).zip(dst_u_line.chunks_mut(2).zip(dst_v_line.chunks_mut(2))),
         ) {
             let y = LittleEndian::read_u16(&[src[1] >> 2 | src[2] << 6, src[2] >> 2 & 0b11]);
             let u = LittleEndian::read_u16(&[src[0], src[1] & 0b11]);
@@ -178,20 +159,26 @@ pub fn y410_to_i410(
 }
 
 #[cfg(feature = "v4l2")]
-pub fn detile_row(mut src: *const u8, src_tile_stride: isize, mut dst: *mut u8, width: usize) {
+// SAFETY: Verified by caller that |src| and |dst| is valid and not
+// a NULL-pointer or invalid memory.
+pub unsafe fn detile_row(
+    mut src: *const u8,
+    src_tile_stride: isize,
+    mut dst: *mut u8,
+    width: usize,
+) {
     let mut w = width;
     while w > 0 {
-        // Verified all parameters before calling these.
-        unsafe {
-            let v0: uint8x16_t = vld1q_u8(src);
-            src = src.offset(src_tile_stride as isize);
-            w = w - MM21_TILE_WIDTH;
-            vst1q_u8(dst, v0);
-            dst = dst.offset(MM21_TILE_WIDTH as isize);
-        }
+        let v0: uint8x16_t = vld1q_u8(src);
+        src = src.offset(src_tile_stride as isize);
+        w = w - MM21_TILE_WIDTH;
+        vst1q_u8(dst, v0);
+        dst = dst.offset(MM21_TILE_WIDTH as isize);
     }
 }
 
+// TODO(bchoobineh): Use a fuzzer to verify the correctness of this SIMD
+// code compared to its Rust equivalent
 // Detiles a plane of data using implementation from LibYUV::DetilePlane.
 #[cfg(feature = "v4l2")]
 pub fn detile_plane(
@@ -205,7 +192,7 @@ pub fn detile_plane(
 ) -> Result<(), String> {
     let src_tile_stride = (16 * tile_height) as isize;
 
-    if width <= 0 || height == 0 || (((tile_height) & ((tile_height) - 1)) > 0) {
+    if width == 0 || height == 0 || (((tile_height) & ((tile_height) - 1)) > 0) {
         return Err("Invalid width, height, or tile height is not a power of 2.".to_owned());
     }
 
@@ -213,11 +200,11 @@ pub fn detile_plane(
         return Err("Width not aligned properly to tile width.".to_owned());
     }
 
-    if src.len() < (src_stride * (height as usize)) {
+    if src.len() < (src_stride * (height.abs() as usize)) {
         return Err("Src buffer not big enough.".to_owned());
     }
 
-    if dst.len() < (dst_stride * height) as usize {
+    if dst.len() < (dst_stride * height.abs()) as usize {
         return Err("Dst buffer not big enough.".to_owned());
     }
 
@@ -227,7 +214,7 @@ pub fn detile_plane(
     // Image inversion
     if height < 0 {
         height = -height;
-        // Verified the validity of src buffer and height.
+        // SAFETY: Verified the validity of src buffer and height.
         unsafe {
             src_ptr = src_ptr.offset(((height - 1) * dst_stride) as isize);
         }
@@ -236,16 +223,19 @@ pub fn detile_plane(
 
     // Detile Plane
     for y in 0..height {
-        // For testing purposes we are using the DETILE_ROW_NEON
-        detile_row(src_ptr, src_tile_stride, dst_ptr, width);
-        // Verified the validity of the src and dst buffers.
+        // SAFETY: Verified validity of src and dst pointers.
+        unsafe {
+            detile_row(src_ptr, src_tile_stride, dst_ptr, width);
+        }
+
+        // SAFETY: Verified the validity of the src and dst buffers.
         unsafe {
             dst_ptr = dst_ptr.offset(dst_stride as isize);
             src_ptr = src_ptr.offset(MM21_TILE_WIDTH as isize);
         }
         // Advance to next row of tiles.
         if (y & (tile_height - 1) as isize) == ((tile_height - 1) as isize) {
-            // Verified validity of the src buffers.
+            // SAFETY: Verified validity of the src buffers.
             unsafe {
                 src_ptr = src_ptr.offset(-src_tile_stride + (src_stride * tile_height) as isize);
             }
@@ -440,10 +430,7 @@ pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> 
             );
             Ok(())
         }
-        _ => Err(format!(
-            "Unsupported conversion {:?} -> {:?}",
-            conversion.0, conversion.1
-        )),
+        _ => Err(format!("Unsupported conversion {:?} -> {:?}", conversion.0, conversion.1)),
     }
 }
 
