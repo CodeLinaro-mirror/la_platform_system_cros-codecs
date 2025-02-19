@@ -14,9 +14,13 @@ use crate::encoder::Tunings;
 use crate::encoder::VideoEncoder;
 use crate::BlockingMode;
 
+#[cfg(feature = "vaapi")]
 pub mod av1;
+#[cfg(feature = "vaapi")]
 pub mod h264;
+#[cfg(feature = "vaapi")]
 pub(crate) mod predictor;
+#[cfg(feature = "vaapi")]
 pub mod vp9;
 
 #[derive(Error, Debug)]
@@ -113,14 +117,13 @@ impl<O> OutputQueue<O>
 where
     O: BackendPromise,
 {
+    #[allow(dead_code)]
     pub(crate) fn new(blocking: BlockingMode) -> Self {
-        Self {
-            blocking,
-            promises: Default::default(),
-        }
+        Self { blocking, promises: Default::default() }
     }
 
     /// Add new pending job to the queue. Which will be returned to client if it is done.
+    #[allow(dead_code)]
     pub(crate) fn add_promise(&mut self, pending: O) {
         self.promises.push_back(pending);
     }
@@ -289,6 +292,7 @@ where
     Backend: StatelessVideoEncoderBackend<Codec>,
     Self: StatelessEncoderExecute<Codec, Handle, Backend>,
 {
+    #[allow(dead_code)]
     fn new(
         backend: Backend,
         mode: BlockingMode,
@@ -339,11 +343,7 @@ where
     }
 
     fn encode(&mut self, metadata: FrameMetadata, handle: Handle) -> EncodeResult<()> {
-        log::trace!(
-            "encode: timestamp={} layout={:?}",
-            metadata.timestamp,
-            metadata.layout
-        );
+        log::trace!("encode: timestamp={} layout={:?}", metadata.timestamp, metadata.layout);
 
         // Import `handle` to backends representation
         let backend_pic = self.backend.import_picture(&metadata, handle)?;
