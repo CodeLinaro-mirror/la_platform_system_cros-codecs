@@ -7,6 +7,11 @@
 //! This module is for anything that doesn't fit into the other top-level modules. Try not to add
 //! new code here unless it really doesn't belong anywhere else.
 
+use std::marker::Copy;
+use std::ops::Add;
+use std::ops::Div;
+use std::ops::Mul;
+use std::ops::Sub;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
@@ -23,6 +28,27 @@ use crate::Fourcc;
 use crate::FrameLayout;
 use crate::PlaneLayout;
 use crate::Resolution;
+
+pub fn align_up<T>(x: T, alignment: T) -> T
+where
+    T: Add<Output = T> + Sub<Output = T> + Div<Output = T> + Mul<Output = T> + From<u8> + Copy,
+{
+    ((x + alignment - T::from(1)) / alignment) * alignment
+}
+
+// This is the formula we use to approximate the maximum compressed buffer size for a video frame.
+pub fn buffer_size_for_area(width: u32, height: u32) -> u32 {
+    let area = width * height;
+    let mut buffer_size: u32 = 1024 * 1024;
+
+    if area > 720 * 480 {
+        buffer_size *= 2;
+    }
+    if area > 1920 * 1080 {
+        buffer_size *= 2;
+    }
+    buffer_size
+}
 
 /// Simple decoding loop that plays the stream once from start to finish.
 #[allow(clippy::type_complexity)]
@@ -120,15 +146,10 @@ pub fn simple_playback_loop_userptr_frames(
 ) -> anyhow::Result<Vec<UserPtrFrame>> {
     let alloc_function = match stream_info.format {
         DecodedFormat::I420 | DecodedFormat::NV12 => &UserPtrFrame::new_nv12,
-        _ => anyhow::bail!(
-            "{:?} format is unsupported with user memory",
-            stream_info.format
-        ),
+        _ => anyhow::bail!("{:?} format is unsupported with user memory", stream_info.format),
     };
 
-    Ok((0..nb_frames)
-        .map(|_| alloc_function(stream_info.coded_resolution))
-        .collect::<Vec<_>>())
+    Ok((0..nb_frames).map(|_| alloc_function(stream_info.coded_resolution)).collect::<Vec<_>>())
 }
 
 /// A structure that holds user-allocated memory for a frame as well as its layout.
@@ -161,16 +182,8 @@ impl UserPtrFrame {
                 format: (Fourcc::from(b"NV12"), 0),
                 size: Resolution::from((width as u32, height as u32)),
                 planes: vec![
-                    PlaneLayout {
-                        buffer_index: 0,
-                        offset: 0,
-                        stride,
-                    },
-                    PlaneLayout {
-                        buffer_index: 0,
-                        offset: uv_start,
-                        stride,
-                    },
+                    PlaneLayout { buffer_index: 0, offset: 0, stride },
+                    PlaneLayout { buffer_index: 0, offset: uv_start, stride },
                 ],
             },
             uv_start.max(uv_size),
@@ -196,11 +209,7 @@ impl UserPtrFrame {
             })
             .collect();
 
-        Self {
-            buffers,
-            mem_layout,
-            layout,
-        }
+        Self { buffers, mem_layout, layout }
     }
 }
 
