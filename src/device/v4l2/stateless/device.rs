@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::fd::{AsRawFd, RawFd};
+use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::thread::sleep;
@@ -18,15 +19,14 @@ use v4l2r::nix::fcntl::OFlag;
 use v4l2r::nix::sys::stat::Mode;
 
 use crate::decoder::stateless::DecodeError;
-use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::device::v4l2::stateless::queue::QueueError;
 use crate::device::v4l2::stateless::queue::V4l2CaptureBuffer;
 use crate::device::v4l2::stateless::queue::V4l2CaptureQueue;
 use crate::device::v4l2::stateless::queue::V4l2OutputQueue;
 use crate::device::v4l2::stateless::request::V4l2Request;
-use crate::device::v4l2::utils::enumerate_devices;
 use crate::video_frame::VideoFrame;
 use crate::Fourcc;
+use crate::Rect;
 use crate::Resolution;
 
 //TODO: handle other memory backends for OUTPUT queue
@@ -38,46 +38,34 @@ struct DeviceHandle<V: VideoFrame> {
     media_device: RawFd,
     output_queue: V4l2OutputQueue,
     capture_queue: V4l2CaptureQueue<V>,
+    capture_buffers: HashMap<u64, V4l2CaptureBuffer<V>>,
     requests: HashMap<u64, Weak<RefCell<V4l2Request<V>>>>,
 }
 
 impl<V: VideoFrame> DeviceHandle<V> {
-    fn new() -> Result<Self, NewStatelessDecoderError> {
-        let devices = enumerate_devices();
-        let (video_device_path, media_device_path) = match devices {
-            Some(paths) => paths,
-            None => return Err(NewStatelessDecoderError::DriverInitialization),
-        };
-
+    fn new() -> Self {
+        // TODO: pass video device path and config via function arguments
+        let video_device_path = Path::new("/dev/video-dec0");
         let video_device_config = DeviceConfig::new().non_blocking_dqbuf();
         let video_device = Arc::new(
-            VideoDevice::open(&video_device_path, video_device_config)
-                .map_err(|_| NewStatelessDecoderError::DriverInitialization)?,
+            VideoDevice::open(video_device_path, video_device_config)
+                .expect("Failed to open video device"),
         );
-
-        let media_device =
-            open(&media_device_path, OFlag::O_RDWR | OFlag::O_CLOEXEC, Mode::empty())
-                .map_err(|_| NewStatelessDecoderError::DriverInitialization)?;
-        let output_queue = V4l2OutputQueue::new(video_device.clone())?;
-        let capture_queue = V4l2CaptureQueue::new(video_device.clone())?;
-        Ok(Self {
+        // TODO: probe capabilties to find releted media device path
+        let media_device_path = Path::new("/dev/media-dec0");
+        let media_device = open(media_device_path, OFlag::O_RDWR | OFlag::O_CLOEXEC, Mode::empty())
+            .unwrap_or_else(|_| panic!("Cannot open {}", media_device_path.display()));
+        let output_queue = V4l2OutputQueue::new(video_device.clone());
+        let capture_queue = V4l2CaptureQueue::new(video_device.clone());
+        Self {
             video_device,
             media_device,
             output_queue,
             capture_queue,
+            capture_buffers: HashMap::<u64, V4l2CaptureBuffer<V>>::new(),
             requests: HashMap::<u64, Weak<RefCell<V4l2Request<V>>>>::new(),
-        })
+        }
     }
-
-    pub fn reset_queues(&mut self) -> Result<(), QueueError> {
-        self.output_queue
-            .reset(self.video_device.clone())
-            .map_err(|_| QueueError::ResetOutputQueue)?;
-        self.capture_queue
-            .reset(self.video_device.clone())
-            .map_err(|_| QueueError::ResetCaptureQueue)
-    }
-
     fn alloc_request(&self) -> ioctl::Request {
         ioctl::Request::alloc(&self.media_device).expect("Failed to alloc request handle")
     }
@@ -106,10 +94,13 @@ impl<V: VideoFrame> DeviceHandle<V> {
             match self.capture_queue.dequeue_buffer() {
                 Ok(Some(buffer)) => {
                     let timestamp = buffer.timestamp();
+                    self.capture_buffers.insert(timestamp, buffer);
                     let request = self.requests.remove(&timestamp).unwrap();
                     match request.upgrade().unwrap().as_ref().try_borrow_mut() {
                         Ok(mut request) => {
-                            request.associate_dequeued_buffer(buffer);
+                            if let Some(pic) = request.picture().upgrade() {
+                                pic.as_ref().borrow_mut().drop_references();
+                            }
                         }
                         _ => (),
                     }
@@ -120,31 +111,21 @@ impl<V: VideoFrame> DeviceHandle<V> {
         }
     }
     fn sync(&mut self, timestamp: u64) -> V4l2CaptureBuffer<V> {
+        // TODO: handle synced buffers internally by capture queue
         let mut back_off_duration = Duration::from_millis(1);
         let time_out = Duration::from_millis(120);
         loop {
-            match self.capture_queue.dequeue_buffer() {
-                Ok(Some(buffer)) => {
-                    let dequeued_timestamp = buffer.timestamp();
-                    let request = self.requests.remove(&dequeued_timestamp).unwrap();
-                    if dequeued_timestamp == timestamp {
-                        return buffer;
-                    } else {
-                        match request.upgrade().unwrap().as_ref().try_borrow_mut() {
-                            Ok(mut request) => {
-                                request.associate_dequeued_buffer(buffer);
-                            }
-                            _ => (),
-                        }
+            match self.capture_buffers.remove(&timestamp) {
+                Some(buffer) => return buffer,
+                _ => {
+                    sleep(back_off_duration);
+                    back_off_duration = back_off_duration + back_off_duration;
+                    self.try_dequeue_capture_buffers();
+                    if back_off_duration > time_out {
+                        panic!("unable to dequeue frame");
                     }
                 }
-                _ => (),
             }
-            back_off_duration = back_off_duration + back_off_duration;
-            if back_off_duration > time_out {
-                panic!("there should not be a scenario where a queued frame is not returned.");
-            }
-            sleep(back_off_duration);
         }
     }
 }
@@ -154,22 +135,24 @@ pub struct V4l2Device<V: VideoFrame> {
 }
 
 impl<V: VideoFrame> V4l2Device<V> {
-    pub fn new() -> Result<Self, NewStatelessDecoderError> {
-        Ok(Self { handle: Rc::new(RefCell::new(DeviceHandle::new()?)) })
+    pub fn new() -> Self {
+        Self { handle: Rc::new(RefCell::new(DeviceHandle::new())) }
     }
-
-    pub fn reset_queues(&mut self) -> Result<(), QueueError> {
-        self.handle.borrow_mut().reset_queues()
+    pub fn num_free_buffers(&self) -> usize {
+        self.handle.borrow().output_queue.num_free_buffers()
     }
-
+    pub fn num_buffers(&self) -> usize {
+        self.handle.borrow().capture_queue.num_buffers()
+    }
     pub fn initialize_queues(
         &mut self,
         format: Fourcc,
         coded_size: Resolution,
+        visible_rect: Rect,
         num_buffers: u32,
     ) -> Result<(), anyhow::Error> {
         self.handle.borrow_mut().output_queue.initialize(format, coded_size)?;
-        self.handle.borrow_mut().capture_queue.initialize(num_buffers)?;
+        self.handle.borrow_mut().capture_queue.initialize(visible_rect, num_buffers)?;
         Ok(())
     }
     pub fn alloc_request(
@@ -194,6 +177,7 @@ impl<V: VideoFrame> V4l2Device<V> {
             }
             Err(error) => return Err(error),
         };
+        self.handle.borrow().capture_queue.queue_buffer(frame)?;
         self.handle.borrow_mut().try_dequeue_capture_buffers();
 
         let request = Rc::new(RefCell::new(V4l2Request::new(
@@ -201,16 +185,12 @@ impl<V: VideoFrame> V4l2Device<V> {
             timestamp,
             self.handle.borrow().alloc_request(),
             output_buffer,
-            frame,
         )));
         self.handle.borrow_mut().insert_request_into_hash(Rc::downgrade(&request.clone()));
         Ok(request)
     }
     pub fn sync(&self, timestamp: u64) -> V4l2CaptureBuffer<V> {
         self.handle.borrow_mut().sync(timestamp)
-    }
-    pub fn queue_capture_buffer(&self, frame: V) -> Result<(), QueueError> {
-        self.handle.borrow().capture_queue.queue_buffer(frame)
     }
 }
 
