@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::decoder::stateless::StatelessDecoderBackend;
 use crate::decoder::DecodedHandle;
 use crate::decoder::StreamInfo;
@@ -98,19 +99,21 @@ impl<V: VideoFrame> DecodedHandle for V4l2StatelessDecoderHandle<V> {
 pub struct V4l2StatelessDecoderBackend<V: VideoFrame> {
     pub device: V4l2Device<V>,
     pub stream_info: StreamInfo,
+    pub frame_counter: u64,
 }
 
 impl<V: VideoFrame> V4l2StatelessDecoderBackend<V> {
-    pub fn new() -> Self {
-        Self {
-            device: V4l2Device::new(),
+    pub fn new() -> Result<Self, NewStatelessDecoderError> {
+        Ok(Self {
+            device: V4l2Device::new()?,
             stream_info: StreamInfo {
                 format: DecodedFormat::I420,
                 min_num_frames: 0,
                 coded_resolution: Resolution::from((0, 0)),
                 display_resolution: Resolution::from((0, 0)),
             },
-        }
+            frame_counter: 0,
+        })
     }
 }
 
@@ -120,5 +123,9 @@ impl<V: VideoFrame> StatelessDecoderBackend for V4l2StatelessDecoderBackend<V> {
     fn stream_info(&self) -> Option<&StreamInfo> {
         // TODO
         Some(&self.stream_info)
+    }
+
+    fn reset_backend(&mut self) -> anyhow::Result<()> {
+        Ok(self.device.reset_queues()?)
     }
 }

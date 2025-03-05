@@ -11,6 +11,7 @@ use crate::backend::v4l2::decoder::stateless::V4l2Picture;
 use crate::backend::v4l2::decoder::stateless::V4l2StatelessDecoderBackend;
 use crate::backend::v4l2::decoder::stateless::V4l2StatelessDecoderHandle;
 use crate::backend::v4l2::decoder::V4l2StreamInfo;
+use crate::backend::v4l2::decoder::ADDITIONAL_REFERENCE_FRAME_BUFFER;
 use crate::codec::vp9::parser::Header;
 use crate::codec::vp9::parser::Segmentation;
 use crate::codec::vp9::parser::ALTREF_FRAME;
@@ -22,6 +23,7 @@ use crate::decoder::stateless::vp9::StatelessVp9DecoderBackend;
 use crate::decoder::stateless::vp9::Vp9;
 use crate::decoder::stateless::NewPictureError;
 use crate::decoder::stateless::NewPictureResult;
+use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessDecoder;
 use crate::decoder::stateless::StatelessDecoderBackend;
@@ -38,7 +40,7 @@ use crate::Resolution;
 
 impl V4l2StreamInfo for &Header {
     fn min_num_frames(&self) -> usize {
-        NUM_REF_FRAMES + 1
+        NUM_REF_FRAMES + ADDITIONAL_REFERENCE_FRAME_BUFFER
     }
 
     fn coded_size(&self) -> Resolution {
@@ -65,7 +67,6 @@ impl<V: VideoFrame> StatelessVp9DecoderBackend for V4l2StatelessDecoderBackend<V
         self.device.initialize_queues(
             Fourcc::from(b"VP9F"),
             header.coded_size(),
-            header.visible_rect(),
             header.min_num_frames() as u32,
         )?;
         Ok(())
@@ -73,11 +74,12 @@ impl<V: VideoFrame> StatelessVp9DecoderBackend for V4l2StatelessDecoderBackend<V
 
     fn new_picture(
         &mut self,
-        timestamp: u64,
+        _timestamp: u64,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<Self as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> NewPictureResult<Self::Picture> {
+        let timestamp = self.frame_counter;
         let frame = alloc_cb().ok_or(NewPictureError::OutOfOutputBuffers)?;
         let request_buffer = match self.device.alloc_request(timestamp, frame) {
             Ok(buffer) => buffer,
@@ -88,6 +90,8 @@ impl<V: VideoFrame> StatelessVp9DecoderBackend for V4l2StatelessDecoderBackend<V
             .as_ref()
             .borrow_mut()
             .set_picture_ref(Rc::<RefCell<V4l2Picture<V>>>::downgrade(&picture));
+
+        self.frame_counter = self.frame_counter + 1;
         Ok(picture)
     }
 
@@ -145,7 +149,7 @@ impl<V: VideoFrame> StatelessVp9DecoderBackend for V4l2StatelessDecoderBackend<V
         picture.borrow_mut().set_ref_pictures(reference_pictures);
 
         request.write(bitstream);
-        request.submit();
+        request.submit()?;
 
         Ok(V4l2StatelessDecoderHandle {
             picture: picture.clone(),
@@ -155,8 +159,7 @@ impl<V: VideoFrame> StatelessVp9DecoderBackend for V4l2StatelessDecoderBackend<V
 }
 
 impl<V: VideoFrame> StatelessDecoder<Vp9, V4l2StatelessDecoderBackend<V>> {
-    pub fn new_v4l2(blocking_mode: BlockingMode) -> Self {
-        Self::new(V4l2StatelessDecoderBackend::new(), blocking_mode)
-            .expect("Failed to create v4l2 stateless decoder backend")
+    pub fn new_v4l2(blocking_mode: BlockingMode) -> Result<Self, NewStatelessDecoderError> {
+        Self::new(V4l2StatelessDecoderBackend::new()?, blocking_mode)
     }
 }
