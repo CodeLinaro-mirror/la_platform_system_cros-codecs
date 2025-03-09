@@ -29,6 +29,7 @@ use crate::decoder::stateless::h264::StatelessH264DecoderBackend;
 use crate::decoder::stateless::h264::H264;
 use crate::decoder::stateless::NewPictureError;
 use crate::decoder::stateless::NewPictureResult;
+use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessDecoder;
 use crate::decoder::stateless::StatelessDecoderBackend;
@@ -40,7 +41,6 @@ use crate::device::v4l2::stateless::controls::h264::V4l2CtrlH264DecodeParams;
 use crate::device::v4l2::stateless::controls::h264::V4l2CtrlH264DpbEntry;
 use crate::device::v4l2::stateless::controls::h264::V4l2CtrlH264StartCode;
 use crate::video_frame::VideoFrame;
-use crate::DecodedFormat;
 use crate::Fourcc;
 use crate::Rect;
 use crate::Resolution;
@@ -67,32 +67,7 @@ impl<V: VideoFrame> StatelessDecoderBackendPicture<H264> for V4l2StatelessDecode
 
 impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<V> {
     fn new_sequence(&mut self, sps: &Rc<Sps>) -> StatelessBackendResult<()> {
-        const MB_UNIT: u32 = 16;
-        const MAP_UNIT: u32 = 16;
-        const MAX_FRAMES_IN_PIPELINE: usize = 4;
-
-        let resolution = Resolution::from((
-            (sps.pic_width_in_mbs_minus1 + 1) as u32 * MB_UNIT,
-            (sps.pic_height_in_map_units_minus1 + 1) as u32 * MAP_UNIT,
-        ));
-
-        let visible_rect = Rect::from((
-            (sps.visible_rectangle().min.x, sps.visible_rectangle().min.y),
-            (sps.visible_rectangle().max.x, sps.visible_rectangle().max.y),
-        ));
-
-        self.stream_info.format = DecodedFormat::MM21;
-        self.stream_info.display_resolution = Resolution::from(visible_rect);
-        self.stream_info.coded_resolution = resolution.clone();
-        self.stream_info.min_num_frames = sps.max_dpb_frames() + MAX_FRAMES_IN_PIPELINE;
-
-        self.device.initialize_queues(
-            Fourcc::from(b"S264"),
-            resolution,
-            visible_rect,
-            self.stream_info.min_num_frames as u32,
-        )?;
-        Ok(())
+        self.new_sequence(sps, Fourcc::from(b"S264"))
     }
 
     fn new_picture(
@@ -158,12 +133,12 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<
         let request = picture.request();
         let mut request = request.as_ref().borrow_mut();
         request
-            .ioctl(h264_sps)
-            .ioctl(h264_pps)
-            .ioctl(h264_scaling_matrix)
-            .ioctl(&h264_decode_params)
-            .ioctl(V4l2CtrlH264DecodeMode::FrameBased)
-            .ioctl(V4l2CtrlH264StartCode::AnnexB);
+            .ioctl(h264_sps)?
+            .ioctl(h264_pps)?
+            .ioctl(h264_scaling_matrix)?
+            .ioctl(&h264_decode_params)?
+            .ioctl(V4l2CtrlH264DecodeMode::FrameBased)?
+            .ioctl(V4l2CtrlH264StartCode::AnnexB)?;
         picture.set_ref_pictures(ref_pictures);
         Ok(())
     }
@@ -190,7 +165,7 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<
     fn submit_picture(&mut self, picture: Self::Picture) -> StatelessBackendResult<Self::Handle> {
         let request = picture.borrow_mut().request();
         let mut request = request.as_ref().borrow_mut();
-        request.submit();
+        request.submit()?;
         Ok(V4l2StatelessDecoderHandle {
             picture: picture.clone(),
             stream_info: self.stream_info.clone(),
@@ -199,9 +174,7 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<
 }
 
 impl<V: VideoFrame> StatelessDecoder<H264, V4l2StatelessDecoderBackend<V>> {
-    // Creates a new instance of the decoder using the v4l2 backend.
-    pub fn new_v4l2(blocking_mode: BlockingMode) -> Self {
-        Self::new(V4l2StatelessDecoderBackend::new(), blocking_mode)
-            .expect("Failed to create v4l2 stateless decoder backend")
+    pub fn new_v4l2(blocking_mode: BlockingMode) -> Result<Self, NewStatelessDecoderError> {
+        Self::new(V4l2StatelessDecoderBackend::new()?, blocking_mode)
     }
 }
