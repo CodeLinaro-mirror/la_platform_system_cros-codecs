@@ -32,7 +32,6 @@ use crate::codec::h265::parser::Slice;
 use crate::codec::h265::parser::Sps;
 use crate::codec::h265::picture::PictureData;
 use crate::codec::h265::picture::Reference;
-use crate::decoder::stateless::h265::clip3;
 use crate::decoder::stateless::h265::RefPicListEntry;
 use crate::decoder::stateless::h265::RefPicSet;
 use crate::decoder::stateless::h265::StatelessH265DecoderBackend;
@@ -46,7 +45,65 @@ use crate::decoder::stateless::StatelessDecoder;
 use crate::decoder::stateless::StatelessDecoderBackend;
 use crate::decoder::stateless::StatelessDecoderBackendPicture;
 use crate::decoder::BlockingMode;
+use crate::Rect;
 use crate::Resolution;
+
+// Equation 5-8
+fn clip3(x: i32, y: i32, z: i32) -> i32 {
+    if z < x {
+        x
+    } else if z > y {
+        y
+    } else {
+        z
+    }
+}
+
+// See 6.5.3
+const fn up_right_diagonal<const N: usize, const ROWS: usize>() -> [usize; N] {
+    // Generics can't be used in const operations for now, so [0; ROWS * ROWS]
+    // is rejected by the compiler
+    assert!(ROWS * ROWS == N);
+
+    let mut i = 0;
+    let mut x = 0i32;
+    let mut y = 0i32;
+    let mut ret = [0; N];
+
+    loop {
+        while y >= 0 {
+            if x < (ROWS as i32) && y < (ROWS as i32) {
+                ret[i] = (x + ROWS as i32 * y) as usize;
+                i += 1;
+            }
+            y -= 1;
+            x += 1;
+        }
+
+        y = x;
+        x = 0;
+        if i >= N {
+            break;
+        }
+    }
+
+    ret
+}
+
+const UP_RIGHT_DIAGONAL_4X4: [usize; 16] = up_right_diagonal::<16, 4>();
+const UP_RIGHT_DIAGONAL_8X8: [usize; 64] = up_right_diagonal::<64, 8>();
+
+fn get_raster_from_up_right_diagonal_8x8(src: [u8; 64], dst: &mut [u8; 64]) {
+    for i in 0..64 {
+        dst[UP_RIGHT_DIAGONAL_8X8[i]] = src[i];
+    }
+}
+
+fn get_raster_from_up_right_diagonal_4x4(src: [u8; 16], dst: &mut [u8; 16]) {
+    for i in 0..16 {
+        dst[UP_RIGHT_DIAGONAL_4X4[i]] = src[i];
+    }
+}
 
 enum ScalingListType {
     Sps,
@@ -59,10 +116,8 @@ impl VaStreamInfo for &Sps {
         let profile_idc = self.profile_tier_level.general_profile_idc;
         let profile = Profile::try_from(profile_idc).map_err(|err| anyhow!(err))?;
 
-        let bit_depth = std::cmp::max(
-            self.bit_depth_luma_minus8 + 8,
-            self.bit_depth_chroma_minus8 + 8,
-        );
+        let bit_depth =
+            std::cmp::max(self.bit_depth_luma_minus8 + 8, self.bit_depth_chroma_minus8 + 8);
 
         let chroma_format_idc = self.chroma_format_idc;
         let err = Err(anyhow!(
@@ -101,10 +156,8 @@ impl VaStreamInfo for &Sps {
     }
 
     fn rt_format(&self) -> anyhow::Result<u32> {
-        let bit_depth = std::cmp::max(
-            self.bit_depth_luma_minus8 + 8,
-            self.bit_depth_chroma_minus8 + 8,
-        );
+        let bit_depth =
+            std::cmp::max(self.bit_depth_luma_minus8 + 8, self.bit_depth_chroma_minus8 + 8);
 
         let chroma_format_idc = self.chroma_format_idc;
 
@@ -134,10 +187,10 @@ impl VaStreamInfo for &Sps {
         Resolution::from((self.width().into(), self.height().into()))
     }
 
-    fn visible_rect(&self) -> ((u32, u32), (u32, u32)) {
+    fn visible_rect(&self) -> Rect {
         let rect = self.visible_rectangle();
 
-        ((rect.min.x, rect.min.y), (rect.max.x, rect.max.y))
+        Rect { x: rect.min.x, y: rect.min.y, width: rect.max.x, height: rect.max.y }
     }
 }
 
@@ -276,9 +329,7 @@ fn build_picture_rext(sps: &Sps, pps: &Pps) -> anyhow::Result<BufferType> {
         pps_rext.cr_qp_offset_list.map(|x| x as i8),
     );
 
-    Ok(BufferType::PictureParameter(
-        libva::PictureParameter::HEVCRext(rext),
-    ))
+    Ok(BufferType::PictureParameter(libva::PictureParameter::HEVCRext(rext)))
 }
 
 fn build_picture_scc(sps: &Sps, pps: &Pps) -> anyhow::Result<BufferType> {
@@ -297,16 +348,12 @@ fn build_picture_scc(sps: &Sps, pps: &Pps) -> anyhow::Result<BufferType> {
     let (predictor_palette_entries, predictor_palette_size) =
         if pps_scc.palette_predictor_initializers_present_flag {
             (
-                pps_scc
-                    .palette_predictor_initializer
-                    .map(|outer| outer.map(u16::from)),
+                pps_scc.palette_predictor_initializer.map(|outer| outer.map(u16::from)),
                 pps_scc.num_palette_predictor_initializers,
             )
         } else if sps_scc.palette_predictor_initializers_present_flag {
             (
-                sps_scc
-                    .palette_predictor_initializer
-                    .map(|outer| outer.map(|inner| inner as u16)),
+                sps_scc.palette_predictor_initializer.map(|outer| outer.map(|inner| inner as u16)),
                 sps_scc.num_palette_predictor_initializer_minus1 + 1,
             )
         } else {
@@ -324,9 +371,7 @@ fn build_picture_scc(sps: &Sps, pps: &Pps) -> anyhow::Result<BufferType> {
         pps_scc.act_cr_qp_offset_plus3,
     );
 
-    Ok(BufferType::PictureParameter(
-        libva::PictureParameter::HEVCScc(scc),
-    ))
+    Ok(BufferType::PictureParameter(libva::PictureParameter::HEVCScc(scc)))
 }
 
 fn build_pic_param<M: SurfaceMemoryDescriptor>(
@@ -458,10 +503,7 @@ fn build_pic_param<M: SurfaceMemoryDescriptor>(
         current_picture.short_term_ref_pic_set_size_bits,
     );
 
-    Ok((
-        BufferType::PictureParameter(libva::PictureParameter::HEVC(pic_param)),
-        reference_frames,
-    ))
+    Ok((BufferType::PictureParameter(libva::PictureParameter::HEVC(pic_param)), reference_frames))
 }
 
 fn find_scaling_list(sps: &Sps, pps: &Pps) -> ScalingListType {
@@ -503,27 +545,24 @@ fn build_iq_matrix(sps: &Sps, pps: &Pps) -> BufferType {
     let mut scaling_list_32x32_r = [[0; 64]; 2];
 
     (0..6).for_each(|i| {
-        super::get_raster_from_up_right_diagonal_4x4(
+        get_raster_from_up_right_diagonal_4x4(
             scaling_lists.scaling_list_4x4[i],
             &mut scaling_list_4x4[i],
         );
 
-        super::get_raster_from_up_right_diagonal_8x8(
+        get_raster_from_up_right_diagonal_8x8(
             scaling_lists.scaling_list_8x8[i],
             &mut scaling_list_8x8[i],
         );
 
-        super::get_raster_from_up_right_diagonal_8x8(
+        get_raster_from_up_right_diagonal_8x8(
             scaling_lists.scaling_list_16x16[i],
             &mut scaling_list_16x16[i],
         );
     });
 
     (0..2).for_each(|i| {
-        super::get_raster_from_up_right_diagonal_8x8(
-            scaling_list_32x32[i],
-            &mut scaling_list_32x32_r[i],
-        );
+        get_raster_from_up_right_diagonal_8x8(scaling_list_32x32[i], &mut scaling_list_32x32_r[i]);
     });
 
     BufferType::IQMatrix(IQMatrix::HEVC(IQMatrixBufferHEVC::new(
@@ -531,9 +570,7 @@ fn build_iq_matrix(sps: &Sps, pps: &Pps) -> BufferType {
         scaling_list_8x8,
         scaling_list_16x16,
         scaling_list_32x32_r,
-        scaling_lists
-            .scaling_list_dc_coef_minus8_16x16
-            .map(|x| (x + 8) as u8),
+        scaling_lists.scaling_list_dc_coef_minus8_16x16.map(|x| (x + 8) as u8),
         scaling_list_dc_32x32,
     )))
 }
@@ -573,11 +610,7 @@ pub struct VaapiH265Picture<Picture> {
 
     // We are always one slice behind, so that we can mark the last one in
     // submit_picture()
-    last_slice: Option<(
-        SliceParameterBufferHEVC,
-        Option<SliceParameterBufferHEVCRext>,
-        Vec<u8>,
-    )>,
+    last_slice: Option<(SliceParameterBufferHEVC, Option<SliceParameterBufferHEVCRext>, Vec<u8>)>,
 
     va_references: [PictureHEVC; 15],
 }
@@ -599,13 +632,9 @@ impl<M: SurfaceMemoryDescriptor + 'static> StatelessH265DecoderBackend for Vaapi
         timestamp: u64,
     ) -> NewPictureResult<Self::Picture> {
         let layer = PoolLayer::Layer(coded_resolution);
-        let pool = self
-            .frame_pool(layer)
-            .pop()
-            .ok_or(NewPictureError::NoFramePool(coded_resolution))?;
-        let surface = pool
-            .get_surface()
-            .ok_or(NewPictureError::OutOfOutputBuffers)?;
+        let pool =
+            self.frame_pool(layer).pop().ok_or(NewPictureError::NoFramePool(coded_resolution))?;
+        let surface = pool.get_surface().ok_or(NewPictureError::OutOfOutputBuffers)?;
         let metadata = self.metadata_state.get_parsed()?;
 
         Ok(VaapiH265Picture {
@@ -637,17 +666,15 @@ impl<M: SurfaceMemoryDescriptor + 'static> StatelessH265DecoderBackend for Vaapi
 
         let picture = &mut picture.picture;
 
-        let pic_param = context
-            .create_buffer(pic_param)
-            .context("while creating picture parameter buffer")?;
+        let pic_param =
+            context.create_buffer(pic_param).context("while creating picture parameter buffer")?;
 
         picture.add_buffer(pic_param);
 
         if !matches!(find_scaling_list(sps, pps), ScalingListType::None) {
             let iq_matrix = build_iq_matrix(sps, pps);
-            let iq_matrix = context
-                .create_buffer(iq_matrix)
-                .context("while creating IQ matrix buffer")?;
+            let iq_matrix =
+                context.create_buffer(iq_matrix).context("while creating IQ matrix buffer")?;
 
             picture.add_buffer(iq_matrix);
         }
@@ -705,11 +732,8 @@ impl<M: SurfaceMemoryDescriptor + 'static> StatelessH265DecoderBackend for Vaapi
             hdr.loop_filter_across_slices_enabled_flag as u32,
         );
 
-        let collocated_ref_idx = if hdr.temporal_mvp_enabled_flag {
-            hdr.collocated_ref_idx
-        } else {
-            0xff
-        };
+        let collocated_ref_idx =
+            if hdr.temporal_mvp_enabled_flag { hdr.collocated_ref_idx } else { 0xff };
 
         let pwt = &hdr.pred_weight_table;
 
