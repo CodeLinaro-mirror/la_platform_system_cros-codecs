@@ -17,6 +17,7 @@ use crate::decoder::stateless::vp8::StatelessVp8DecoderBackend;
 use crate::decoder::stateless::vp8::Vp8;
 use crate::decoder::stateless::NewPictureError;
 use crate::decoder::stateless::NewPictureResult;
+use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessDecoder;
 use crate::decoder::stateless::StatelessDecoderBackend;
@@ -25,7 +26,6 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::device::v4l2::stateless::controls::vp8::V4l2CtrlVp8FrameParams;
 use crate::video_frame::VideoFrame;
-use crate::DecodedFormat;
 use crate::Fourcc;
 use crate::Rect;
 use crate::Resolution;
@@ -52,19 +52,7 @@ impl<V: VideoFrame> StatelessDecoderBackendPicture<Vp8> for V4l2StatelessDecoder
 
 impl<V: VideoFrame> StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend<V> {
     fn new_sequence(&mut self, header: &Header) -> StatelessBackendResult<()> {
-        // TODO: Query the driver for the format
-        self.stream_info.format = DecodedFormat::MM21;
-        self.stream_info.display_resolution = Resolution::from(header.visible_rect());
-        self.stream_info.coded_resolution = header.coded_size().clone();
-        self.stream_info.min_num_frames = header.min_num_frames();
-
-        self.device.initialize_queues(
-            Fourcc::from(b"VP8F"),
-            self.stream_info.coded_resolution,
-            Rect::from(self.stream_info.coded_resolution),
-            self.stream_info.min_num_frames as u32,
-        )?;
-        Ok(())
+        self.new_sequence(header, Fourcc::from(b"VP8F"))
     }
 
     fn new_picture(
@@ -146,9 +134,9 @@ impl<V: VideoFrame> StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend<V
             .set_bool_ctx(hdr)
             .set_frame_params(hdr, last_frame_ts, golden_frame_ts, alt_frame_ts);
 
-        request.ioctl(&vp8_frame_params);
+        request.ioctl(&vp8_frame_params)?;
 
-        request.submit();
+        request.submit()?;
         Ok(V4l2StatelessDecoderHandle {
             picture: picture.clone(),
             stream_info: self.stream_info.clone(),
@@ -157,9 +145,7 @@ impl<V: VideoFrame> StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend<V
 }
 
 impl<V: VideoFrame> StatelessDecoder<Vp8, V4l2StatelessDecoderBackend<V>> {
-    // Creates a new instance of the decoder using the v4l2 backend.
-    pub fn new_v4l2(blocking_mode: BlockingMode) -> Self {
-        Self::new(V4l2StatelessDecoderBackend::new(), blocking_mode)
-            .expect("Failed to create v4l2 stateless decoder backend")
+    pub fn new_v4l2(blocking_mode: BlockingMode) -> Result<Self, NewStatelessDecoderError> {
+        Self::new(V4l2StatelessDecoderBackend::new()?, blocking_mode)
     }
 }
