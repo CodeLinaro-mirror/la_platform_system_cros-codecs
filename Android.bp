@@ -29,6 +29,7 @@ rust_defaults {
         "libdrm_fourcc",
         "libgbm_sys",
         "libnix",
+        "libzerocopy",
     ],
     aliases: ["cros_libva:libva"],
     apex_available: [
@@ -78,9 +79,10 @@ rust_test {
     test_suites: ["general-tests"],
     test_config: "test/AndroidTest.xml",
     rustlibs: [
-        "libenv_logger",
-        "libcros_codecs",
         "libargh",
+        "libcros_codecs",
+        "libenv_logger",
+        "liblog_rust",
         "libserde_json",
     ],
     data: [
