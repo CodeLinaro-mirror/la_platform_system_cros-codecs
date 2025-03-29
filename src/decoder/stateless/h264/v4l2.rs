@@ -77,8 +77,9 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<
             <<Self as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> NewPictureResult<Self::Picture> {
+        let frame_id = timestamp << 1;
         let frame = alloc_cb().ok_or(NewPictureError::OutOfOutputBuffers)?;
-        let request_buffer = match self.device.alloc_request(timestamp, frame) {
+        let request_buffer = match self.device.alloc_request(frame_id, frame) {
             Ok(buffer) => buffer,
             _ => return Err(NewPictureError::OutOfOutputBuffers),
         };
@@ -169,6 +170,7 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<
         Ok(V4l2StatelessDecoderHandle {
             picture: picture.clone(),
             stream_info: self.stream_info.clone(),
+            override_timestamp: None,
         })
     }
 }

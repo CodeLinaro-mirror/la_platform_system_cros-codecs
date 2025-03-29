@@ -58,6 +58,13 @@ pub trait StatelessAV1DecoderBackend:
         >,
     ) -> NewPictureResult<Self::Picture>;
 
+    /// Called when we encounter a |show_existing_frame=true| frame.
+    fn new_handle_from_existing_handle(
+        &mut self,
+        existing_handle: &Self::Handle,
+        timestamp: u64,
+    ) -> NewPictureResult<Self::Handle>;
+
     /// Called to set the global parameters of a picture.
     fn begin_picture(
         &mut self,
@@ -178,7 +185,7 @@ where
                 .ok_or(anyhow!("Broken stream: no reference picture to display"))?;
             self.codec.current_pic = Some(CurrentPicState::ShowExistingFrame {
                 header: frame_header,
-                handle: ref_frame.clone(),
+                handle: self.backend.new_handle_from_existing_handle(ref_frame, timestamp)?,
             });
         } else if let Some(stream_info) = &self.codec.stream_info {
             let mut backend_picture =
@@ -459,6 +466,13 @@ where
                         render_height: frame.header.render_height,
                     };
                     self.backend.change_stream_info(&new_stream_info)?;
+                    // TODO(b/407100275): calling await_format_change() and returning
+                    // DecodeError::CheckEvents gives the client a chance to handle a resolution
+                    // change event that occurs at a frame. However, it's not clear that this is
+                    // the best way to handle this situation, particularly because data has already
+                    // been sent to the parser. We should revisit this.
+                    self.await_format_change(new_stream_info);
+                    return Err(DecodeError::CheckEvents);
                 }
                 if self.codec.current_pic.is_some() {
                     /* submit this frame immediately, as we need to update the

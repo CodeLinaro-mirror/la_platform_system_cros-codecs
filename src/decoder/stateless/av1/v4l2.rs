@@ -69,12 +69,12 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V
     fn new_picture(
         &mut self,
         _hdr: &FrameHeaderObu,
-        _timestamp: u64,
+        timestamp: u64,
         alloc_cb: &mut dyn FnMut() -> Option<V>,
     ) -> NewPictureResult<Self::Picture> {
-        let timestamp = self.frame_counter;
+        let frame_id = (timestamp << 1) | (self.frame_counter & 1);
         let frame = alloc_cb().ok_or(NewPictureError::OutOfOutputBuffers)?;
-        let request_buffer = match self.device.alloc_request(timestamp, frame) {
+        let request_buffer = match self.device.alloc_request(frame_id, frame) {
             Ok(buffer) => buffer,
             _ => return Err(NewPictureError::OutOfOutputBuffers),
         };
@@ -86,6 +86,14 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V
 
         self.frame_counter = self.frame_counter + 1;
         Ok(picture)
+    }
+
+    fn new_handle_from_existing_handle(
+        &mut self,
+        existing_handle: &Self::Handle,
+        timestamp: u64,
+    ) -> NewPictureResult<Self::Handle> {
+        Ok(existing_handle.new_handle_from_same_buffer(timestamp))
     }
 
     fn begin_picture(
@@ -180,6 +188,7 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V
         Ok(V4l2StatelessDecoderHandle {
             picture: picture.clone(),
             stream_info: self.stream_info.clone(),
+            override_timestamp: None,
         })
     }
 }

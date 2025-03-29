@@ -15,6 +15,7 @@ use crate::EncodedFormat;
 use crate::Fourcc;
 use crate::Resolution;
 
+pub mod auxiliary_video_frame;
 pub mod frame_pool;
 #[cfg(feature = "backend")]
 pub mod gbm_video_frame;
@@ -245,18 +246,20 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
                     * bytes_per_element[plane]
                     / horizontal_subsampling[plane];
             if plane_pitch[plane] < minimum_pitch {
-                return Err(
-                    "Pitch of plane {plane} is insufficient to accomodate format!".to_string()
-                );
+                return Err(format!(
+                    "Pitch of plane {} is insufficient to accomodate format! Expected {}, got {}",
+                    plane, minimum_pitch, plane_pitch[plane]
+                ));
             }
             let minimum_size =
                 align_up(self.resolution().height as usize, vertical_subsampling[plane])
                     / vertical_subsampling[plane]
                     * plane_pitch[plane];
             if plane_size[plane] < minimum_size {
-                return Err(
-                    "Size of plane {plane} is insufficient to accomodate format!".to_string()
-                );
+                return Err(format!(
+                    "Size of plane {} is insufficient to accomodate format! Expected {}, got {}",
+                    plane, minimum_size, plane_size[plane]
+                ));
             }
         }
 
