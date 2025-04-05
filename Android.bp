@@ -100,15 +100,14 @@ rust_defaults {
     },
 }
 
+// Base case cros-codecs decoding tests.
 rust_test {
     name: "ccdec_test",
-    srcs: ["test/ccdec_test.rs"],
+    srcs: ["tests/ccdec_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     test_suites: ["general-tests"],
-    test_config: "test/AndroidTest.xml",
-    data: [
-        ":test_data",
-    ],
+    test_config: "tests/AndroidTest.xml",
+    data: [":ccdec_test_data"],
     data_bins: ["ccdec"],
 }
 
@@ -135,16 +134,17 @@ rust_binary {
 }
 
 filegroup {
-    name: "test_data",
+    name: "ccdec_test_data",
     srcs: [
-        "src/codec/av1/test_data/*",
-        "src/codec/h264/test_data/*",
-        "src/codec/h265/test_data/*",
-        "src/codec/vp8/test_data/*",
-        "src/codec/vp9/test_data/*",
-    ],
-    exclude_srcs: [
-        "src/codec/**/gen_crcs.sh",
-        "src/codec/**/README.md",
+        "src/codec/av1/test_data/test-25fps.av1.ivf",
+        "src/codec/av1/test_data/test-25fps.av1.ivf.json",
+        "src/codec/h264/test_data/test-25fps.h264",
+        "src/codec/h264/test_data/test-25fps.h264.json",
+        "src/codec/h265/test_data/test-25fps.h265",
+        "src/codec/h265/test_data/test-25fps.h265.json",
+        "src/codec/vp8/test_data/test-25fps.vp8",
+        "src/codec/vp8/test_data/test-25fps.vp8.json",
+        "src/codec/vp9/test_data/test-25fps.vp9",
+        "src/codec/vp9/test_data/test-25fps.vp9.json",
     ],
 }
