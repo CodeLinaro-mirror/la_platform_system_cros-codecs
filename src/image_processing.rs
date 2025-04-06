@@ -161,6 +161,38 @@ pub fn y410_to_i410(
 #[cfg(feature = "v4l2")]
 // SAFETY: Verified by caller that |src| and |dst| is valid and not
 // a NULL-pointer or invalid memory.
+pub unsafe fn align_detile(src: *const u8, src_tile_stride: isize, dst: *mut u8, width: usize) {
+    let mut vin = [0u8; MM21_TILE_WIDTH];
+    let mut vout = [0u8; MM21_TILE_WIDTH];
+
+    let bytes_per_pixel = 1;
+    let mask = MM21_TILE_WIDTH - 1;
+
+    let remainder = width & mask;
+    let width_aligned_down = width & !mask;
+    if width_aligned_down > 0 {
+        detile_row(src, src_tile_stride, dst, width_aligned_down);
+    }
+
+    let index = (width_aligned_down / MM21_TILE_WIDTH * (src_tile_stride as usize)) as usize;
+    let input_slice =
+        std::slice::from_raw_parts(src.offset(index as isize), remainder * bytes_per_pixel);
+    (&mut vin[0..remainder * bytes_per_pixel])
+        .copy_from_slice(&input_slice[0..remainder * bytes_per_pixel]);
+
+    detile_row(vin.as_ptr(), src_tile_stride, vout.as_mut_ptr(), MM21_TILE_WIDTH);
+
+    let output_slice = std::slice::from_raw_parts_mut(
+        dst.offset(width_aligned_down as isize),
+        remainder * bytes_per_pixel,
+    );
+    output_slice[0..remainder * bytes_per_pixel]
+        .copy_from_slice(&vout[0..remainder * bytes_per_pixel]);
+}
+
+#[cfg(feature = "v4l2")]
+// SAFETY: Verified by caller that |src| and |dst| is valid and not
+// a NULL-pointer or invalid memory.
 pub unsafe fn detile_row(
     mut src: *const u8,
     src_tile_stride: isize,
@@ -196,8 +228,9 @@ pub fn detile_plane(
         return Err("Invalid width, height, or tile height is not a power of 2.".to_owned());
     }
 
+    let mut aligned = true;
     if (width & (MM21_TILE_WIDTH - 1)) > 0 {
-        return Err("Width not aligned properly to tile width.".to_owned());
+        aligned = false;
     }
 
     if src.len() < (src_stride * (height.abs() as usize)) {
@@ -225,7 +258,11 @@ pub fn detile_plane(
     for y in 0..height {
         // SAFETY: Verified validity of src and dst pointers.
         unsafe {
-            detile_row(src_ptr, src_tile_stride, dst_ptr, width);
+            if aligned {
+                detile_row(src_ptr, src_tile_stride, dst_ptr, width);
+            } else {
+                align_detile(src_ptr, src_tile_stride, dst_ptr, width);
+            }
         }
 
         // SAFETY: Verified the validity of the src and dst buffers.
@@ -336,7 +373,9 @@ pub fn i420_to_nv12(src_y: &[u8], dst_y: &mut [u8], src_u: &[u8], src_v: &[u8], 
 }
 
 // TODO: Add more conversions. All supported conversion functions need to take stride parameters.
-pub const SUPPORTED_CONVERSION: [(DecodedFormat, DecodedFormat); 4] = [
+pub const SUPPORTED_CONVERSION: &'static [(DecodedFormat, DecodedFormat)] = &[
+    #[cfg(feature = "v4l2")]
+    (DecodedFormat::MM21, DecodedFormat::NV12),
     (DecodedFormat::NV12, DecodedFormat::NV12),
     (DecodedFormat::I420, DecodedFormat::I420),
     (DecodedFormat::I422, DecodedFormat::I422),
@@ -355,6 +394,19 @@ pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> 
     let dst_mapping = dst.map_mut().expect("Image processor dst mapping failed!");
     let dst_planes = dst_mapping.get();
     match conversion {
+        #[cfg(feature = "v4l2")]
+        (DecodedFormat::MM21, DecodedFormat::NV12) => mm21_to_nv12(
+            src_planes[Y_PLANE],
+            src_pitches[Y_PLANE],
+            *dst_planes[Y_PLANE].borrow_mut(),
+            dst_pitches[Y_PLANE],
+            src_planes[UV_PLANE],
+            src_pitches[UV_PLANE],
+            *dst_planes[UV_PLANE].borrow_mut(),
+            dst_pitches[UV_PLANE],
+            width,
+            height as isize,
+        ),
         (DecodedFormat::NV12, DecodedFormat::NV12) => {
             nv12_copy(
                 src_planes[Y_PLANE],

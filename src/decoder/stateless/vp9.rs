@@ -26,14 +26,12 @@ use crate::decoder::stateless::DecodeError;
 use crate::decoder::stateless::DecodingState;
 use crate::decoder::stateless::NewPictureError;
 use crate::decoder::stateless::NewPictureResult;
-use crate::decoder::stateless::PoolLayer;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessCodec;
 use crate::decoder::stateless::StatelessDecoder;
 use crate::decoder::stateless::StatelessDecoderBackend;
 use crate::decoder::stateless::StatelessDecoderBackendPicture;
 use crate::decoder::stateless::StatelessVideoDecoder;
-use crate::decoder::stateless::TryFormat;
 use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
@@ -48,7 +46,13 @@ pub trait StatelessVp9DecoderBackend:
     fn new_sequence(&mut self, header: &Header) -> StatelessBackendResult<()>;
 
     /// Allocate all resources required to process a new picture.
-    fn new_picture(&mut self, timestamp: u64) -> NewPictureResult<Self::Picture>;
+    fn new_picture(
+        &mut self,
+        timestamp: u64,
+        alloc_cb: &mut dyn FnMut() -> Option<
+            <<Self as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
+        >,
+    ) -> NewPictureResult<Self::Picture>;
 
     /// Called when the decoder wants the backend to finish the decoding
     /// operations for `picture`.
@@ -219,18 +223,26 @@ where
 
 impl<B> StatelessVideoDecoder for StatelessDecoder<Vp9, B>
 where
-    B: StatelessVp9DecoderBackend + TryFormat<Vp9>,
+    B: StatelessVp9DecoderBackend,
     B::Handle: Clone + 'static,
 {
     type Handle = B::Handle;
-    type FramePool = B::FramePool;
 
-    fn decode(&mut self, timestamp: u64, bitstream: &[u8]) -> Result<usize, DecodeError> {
+    fn decode(
+        &mut self,
+        timestamp: u64,
+        bitstream: &[u8],
+        alloc_cb: &mut dyn FnMut() -> Option<
+            <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
+        >,
+    ) -> Result<usize, DecodeError> {
         let frames = self
             .codec
             .parser
             .parse_chunk(bitstream)
             .map_err(|err| DecodeError::ParseFrameError(err))?;
+
+        self.wait_for_drc_flush()?;
 
         // With SVC, the first frame will usually be a key-frame, with
         // inter-frames carrying the other layers.
@@ -255,6 +267,15 @@ where
 
         if let Some(frame) = largest_in_superframe {
             if self.negotiation_possible(&frame.header, &self.codec.negotiation_info) {
+                if matches!(self.decoding_state, DecodingState::Decoding) {
+                    // DRC occurs when a key frame is seen, the format is different,
+                    // and the decoder is already decoding frames.
+                    self.flush()?;
+                    self.decoding_state = DecodingState::FlushingForDRC;
+                    // Start signaling the awaiting format event to process a format change.
+                    self.awaiting_format_event.write(1).unwrap();
+                    return Err(DecodeError::CheckEvents);
+                }
                 self.backend.new_sequence(&frame.header)?;
                 self.await_format_change(frame.header.clone());
             } else if matches!(self.decoding_state, DecodingState::Reset) {
@@ -267,7 +288,11 @@ where
             // Skip input until we get information from the stream.
             DecodingState::AwaitingStreamInfo | DecodingState::Reset => (),
             // Ask the client to confirm the format before we can process this.
-            DecodingState::AwaitingFormat(_) => return Err(DecodeError::CheckEvents),
+            DecodingState::FlushingForDRC | DecodingState::AwaitingFormat(_) => {
+                // Start signaling the awaiting format event to process a format change.
+                self.awaiting_format_event.write(1).unwrap();
+                return Err(DecodeError::CheckEvents);
+            }
             DecodingState::Decoding => {
                 // First allocate all the pictures we need for this superframe.
                 let num_required_pictures =
@@ -280,7 +305,7 @@ where
                             Ok((frame, None))
                         } else {
                             self.backend
-                                .new_picture(timestamp)
+                                .new_picture(timestamp, alloc_cb)
                                 .map_err(|e| match e {
                                     NewPictureError::OutOfOutputBuffers => {
                                         DecodeError::NotEnoughOutputBuffers(
@@ -321,10 +346,6 @@ where
         self.query_next_event(|decoder, hdr| {
             decoder.codec.negotiation_info = hdr.into();
         })
-    }
-
-    fn frame_pool(&mut self, layer: PoolLayer) -> Vec<&mut B::FramePool> {
-        self.backend.frame_pool(layer)
     }
 
     fn stream_info(&self) -> Option<&StreamInfo> {

@@ -33,6 +33,7 @@ use v4l2r::ioctl::IoctlConvertError;
 use v4l2r::ioctl::QBufIoctlError;
 use v4l2r::ioctl::SFmtError;
 use v4l2r::ioctl::StreamOnError;
+use v4l2r::memory::BufferHandles;
 use v4l2r::memory::Memory;
 use v4l2r::memory::MemoryType;
 use v4l2r::memory::MmapHandle;
@@ -42,25 +43,16 @@ use v4l2r::Format;
 use v4l2r::PlaneLayout;
 
 use crate::decoder::stateless::DecodeError;
+use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::decoder::stateless::StatelessBackendError;
-use crate::image_processing::mm21_to_nv12;
-use crate::image_processing::nv12_to_i420;
-use crate::image_processing::MM21_TILE_HEIGHT;
-use crate::image_processing::MM21_TILE_WIDTH;
-use crate::utils::align_up;
 use crate::utils::buffer_size_for_area;
+use crate::video_frame::V4l2VideoFrame;
 use crate::video_frame::VideoFrame;
-use crate::video_frame::UV_PLANE;
-use crate::video_frame::Y_PLANE;
-use crate::DecodedFormat;
 use crate::Fourcc;
-use crate::Rect;
 use crate::Resolution;
 
 //TODO: handle memory backends other than mmap
 //TODO: handle video formats other than h264
-//TODO: handle queue start/stop at runtime
-//TODO: handle DRC at runtime
 //TODO: handle synced buffers in Streaming state
 #[derive(Default)]
 enum V4l2OutputQueueHandle<T: v4l2r::device::queue::direction::Direction> {
@@ -71,9 +63,9 @@ enum V4l2OutputQueueHandle<T: v4l2r::device::queue::direction::Direction> {
 }
 
 #[derive(Default)]
-enum V4l2CaptureQueueHandle<T: v4l2r::device::queue::direction::Direction, H: PlaneHandle> {
+enum V4l2CaptureQueueHandle<T: v4l2r::device::queue::direction::Direction, V: VideoFrame> {
     Init(Queue<T, QueueInit>),
-    Streaming(Rc<Queue<T, BuffersAllocated<Vec<H>>>>),
+    Streaming(Rc<Queue<T, BuffersAllocated<V4l2VideoFrame<V>>>>),
     #[default]
     Unknown,
 }
@@ -98,6 +90,18 @@ pub enum QueueError {
     BufferDequeue,
     #[error("failed to queue buffer.")]
     BufferQueue,
+    #[error("requested {0} buffers, only {1} allocated")]
+    NotEnoughRequestedBuffers(usize, usize),
+    #[error("failed to stream off.")]
+    StreamOff,
+    #[error("failed to get queue handle.")]
+    QueueHandle,
+    #[error("failed to free buffers.")]
+    FreeBuffer,
+    #[error("failed to reset OUTPUT queue.")]
+    ResetOutputQueue,
+    #[error("failed to reset CAPTURE queue.")]
+    ResetCaptureQueue,
 }
 
 impl From<QueueError> for DecodeError {
@@ -106,10 +110,8 @@ impl From<QueueError> for DecodeError {
     }
 }
 
-impl<H: v4l2r::memory::PlaneHandle> From<v4l2r::device::queue::qbuf::QueueError<Vec<H>>>
-    for QueueError
-{
-    fn from(_err: v4l2r::device::queue::qbuf::QueueError<Vec<H>>) -> Self {
+impl<B: BufferHandles> From<v4l2r::device::queue::qbuf::QueueError<B>> for QueueError {
+    fn from(_err: v4l2r::device::queue::qbuf::QueueError<B>) -> Self {
         QueueError::BufferQueue
     }
 }
@@ -154,6 +156,13 @@ impl From<IoctlConvertError<QBufIoctlError, Infallible>> for QueueError {
     fn from(_err: IoctlConvertError<QBufIoctlError, Infallible>) -> Self {
         QueueError::BufferQueue
     }
+}
+
+fn check_requested_buffer_count(requested: u32, received: usize) -> Result<(), QueueError> {
+    if received < requested as usize {
+        return Err(QueueError::NotEnoughRequestedBuffers(requested as usize, received));
+    }
+    Ok(())
 }
 
 //TODO: handle memory backends other than mmap
@@ -217,11 +226,32 @@ pub struct V4l2OutputQueue {
 
 const NUM_OUTPUT_BUFFERS: u32 = 2;
 impl V4l2OutputQueue {
-    pub fn new(device: Arc<Device>) -> Self {
-        let handle = Queue::get_output_mplane_queue(device).expect("Failed to get output queue");
+    pub fn new(device: Arc<Device>) -> Result<Self, NewStatelessDecoderError> {
+        let handle = Queue::get_output_mplane_queue(device)
+            .map_err(|_| NewStatelessDecoderError::DriverInitialization)?;
         log::debug!("output queue created");
         let handle = Rc::new(RefCell::new(V4l2OutputQueueHandle::Init(handle)));
-        Self { handle }
+        Ok(Self { handle })
+    }
+
+    pub fn reset(&mut self, device: Arc<Device>) -> Result<(), QueueError> {
+        let handle = self.handle.take();
+        let (ret, handle) = match handle {
+            V4l2OutputQueueHandle::Streaming(handle) => {
+                handle.stream_off().map_err(|_| QueueError::StreamOff)?;
+                (Rc::into_inner(handle).ok_or(QueueError::QueueHandle)?)
+                    .free_buffers()
+                    .map_err(|_| QueueError::FreeBuffer)?;
+
+                let queue_handle = Queue::get_output_mplane_queue(device.clone())
+                    .map_err(|_| QueueError::QueueHandle);
+
+                (Ok(()), V4l2OutputQueueHandle::Init(queue_handle?))
+            }
+            _ => (Err(QueueError::State), handle),
+        };
+        self.handle.replace(handle);
+        ret
     }
 
     pub fn initialize(
@@ -252,13 +282,13 @@ impl V4l2OutputQueue {
                     NUM_OUTPUT_BUFFERS,
                 )?;
 
+                check_requested_buffer_count(NUM_OUTPUT_BUFFERS, handle.num_free_buffers())?;
+
                 handle.stream_on()?;
 
                 V4l2OutputQueueHandle::Streaming(handle.into())
             }
-            _ => {
-                todo!("DRC is not supported")
-            }
+            _ => return Err(QueueError::State),
         });
         Ok(self)
     }
@@ -292,26 +322,14 @@ impl V4l2OutputQueue {
     }
 }
 
-pub struct V4l2CaptureBuffer<H: PlaneHandle> {
-    frame: Box<dyn VideoFrame<NativeHandle = Vec<H>>>,
-    // We need to hang on to this DqBuffer object even though we took out the underlying data
-    // because its Drop() function is tied to reference frame management.
-    handle: DqBuffer<Capture, Vec<H>>,
-    visible_rect: Rect,
-    format: Format,
+pub struct V4l2CaptureBuffer<V: VideoFrame> {
+    pub frame: Arc<V>,
+    handle: DqBuffer<Capture, V4l2VideoFrame<V>>,
 }
 
-impl<H: PlaneHandle> V4l2CaptureBuffer<H> {
-    fn new(
-        frame: Box<dyn VideoFrame<NativeHandle = Vec<H>>>,
-        handle: DqBuffer<Capture, Vec<H>>,
-        visible_rect: Rect,
-        format: Format,
-    ) -> Self {
-        Self { frame, handle, visible_rect, format }
-    }
-    pub fn index(&self) -> usize {
-        self.handle.data.index() as usize
+impl<V: VideoFrame> V4l2CaptureBuffer<V> {
+    fn new(frame: Arc<V>, handle: DqBuffer<Capture, V4l2VideoFrame<V>>) -> Self {
+        Self { frame, handle }
     }
     pub fn timestamp(&self) -> u64 {
         self.handle.data.timestamp().tv_usec as u64
@@ -320,162 +338,73 @@ impl<H: PlaneHandle> V4l2CaptureBuffer<H> {
     //    pub fn has_error(&self) -> bool {
     //        self.handle.data.has_error() as u64
     //    }
-
-    //TODO make this work for formats other then 420
-    pub fn length(&self) -> usize {
-        (Resolution::from(self.visible_rect).get_area() * 3) / 2
-    }
-
-    // TODO: Directly expose VideoFrame to the framework instead of doing an extra memcpy. We need
-    // the VA-API changes to merge before we can do this.
-    pub fn read(&self, data: &mut [u8]) {
-        let decoded_format: DecodedFormat =
-            self.format.pixelformat.to_string().parse().expect("Unable to output");
-
-        // TODO: Replace this with convert_video_frame() in the image_processing module when the
-        // necessary conversions are merged.
-        match decoded_format {
-            DecodedFormat::NV12 => {
-                let width = Resolution::from(self.visible_rect).width as usize;
-                let height = Resolution::from(self.visible_rect).height as usize;
-                let (data_y, data_uv) =
-                    data.split_at_mut(Resolution::from(self.visible_rect).get_area());
-                let (data_u, data_v) =
-                    data_uv.split_at_mut((((width + 1) / 2) * ((height + 1) / 2)) as usize);
-
-                let src_pitches = self.frame.get_plane_pitch();
-                let src_mapping = self.frame.map().expect("Mapping failed!");
-                let src_planes = src_mapping.get();
-                nv12_to_i420(
-                    src_planes[Y_PLANE],
-                    src_pitches[Y_PLANE],
-                    data_y,
-                    width,
-                    src_planes[UV_PLANE],
-                    src_pitches[UV_PLANE],
-                    data_u,
-                    (width + 1) / 2,
-                    data_v,
-                    (width + 1) / 2,
-                    width,
-                    height,
-                );
-            }
-            DecodedFormat::MM21 => {
-                let width = Resolution::from(self.visible_rect).width as usize;
-                let height = Resolution::from(self.visible_rect).height as usize;
-                let aligned_width = align_up(width, MM21_TILE_WIDTH);
-                let aligned_height = align_up(height, MM21_TILE_HEIGHT);
-                let src_strides = self.frame.get_plane_pitch();
-                let src_y_stride = src_strides[Y_PLANE];
-                let src_uv_stride = src_strides[UV_PLANE];
-                let mut pivot_y = vec![0; aligned_width * aligned_height];
-                let mut pivot_uv = vec![0; aligned_width * aligned_height / 2];
-                let src_mapping = self.frame.map().expect("Mapping failed!");
-                let src_planes = src_mapping.get();
-                mm21_to_nv12(
-                    src_planes[Y_PLANE],
-                    src_y_stride,
-                    &mut pivot_y,
-                    aligned_width,
-                    src_planes[UV_PLANE],
-                    src_uv_stride,
-                    &mut pivot_uv,
-                    aligned_width,
-                    aligned_width,
-                    aligned_height as isize,
-                )
-                .expect("Unable to convert mm21 to nv12");
-
-                let (data_y, data_uv) =
-                    data.split_at_mut(Resolution::from(self.visible_rect).get_area());
-                // TODO: Replace with align_up function.
-                let (data_u, data_v) = data_uv.split_at_mut(
-                    (((self.visible_rect.width + 1) / 2) * ((self.visible_rect.height + 1) / 2))
-                        as usize,
-                );
-                nv12_to_i420(
-                    &pivot_y,
-                    aligned_width,
-                    data_y,
-                    width,
-                    &pivot_uv,
-                    aligned_width,
-                    data_u,
-                    align_up(width, 2) / 2,
-                    data_v,
-                    align_up(width, 2) / 2,
-                    width,
-                    height,
-                );
-            }
-            _ => panic!("handle me"),
-        }
-    }
 }
 
-pub struct V4l2CaptureQueue<H: PlaneHandle> {
-    pub visible_rect: Rect,
-    pub format: Format,
-
-    handle: RefCell<V4l2CaptureQueueHandle<direction::Capture, H>>,
+pub struct V4l2CaptureQueue<V: VideoFrame> {
+    format: Format,
+    handle: RefCell<V4l2CaptureQueueHandle<direction::Capture, V>>,
     num_buffers: u32,
+    device: Arc<Device>,
 }
 
-impl<H: PlaneHandle> V4l2CaptureQueue<H> {
-    pub fn new(device: Arc<Device>) -> Self {
-        let handle = Queue::get_capture_mplane_queue(device).expect("Failed to get capture queue");
+impl<V: VideoFrame> V4l2CaptureQueue<V> {
+    pub fn new(device: Arc<Device>) -> Result<Self, NewStatelessDecoderError> {
+        let handle = Queue::get_capture_mplane_queue(device.clone())
+            .map_err(|_| NewStatelessDecoderError::DriverInitialization)?;
         log::debug!("capture queue created");
         let handle = RefCell::new(V4l2CaptureQueueHandle::Init(handle));
-        Self {
-            handle,
-            num_buffers: 0,
-            visible_rect: Default::default(),
-            format: Default::default(),
-        }
+        Ok(Self { handle, num_buffers: 0, format: Default::default(), device: device })
     }
 
-    pub fn initialize(
-        &mut self,
-        visible_rect: Rect,
-        num_buffers: u32,
-    ) -> Result<&mut Self, QueueError> {
-        self.visible_rect = visible_rect;
+    pub fn reset(&mut self, device: Arc<Device>) -> Result<(), QueueError> {
+        let handle = self.handle.take();
+        let (ret, handle) = match handle {
+            V4l2CaptureQueueHandle::Streaming(handle) => {
+                handle.stream_off().map_err(|_| QueueError::StreamOff)?;
+                (Rc::into_inner(handle).ok_or(QueueError::QueueHandle)?)
+                    .free_buffers()
+                    .map_err(|_| QueueError::FreeBuffer)?;
+
+                let queue_handle = Queue::get_capture_mplane_queue(device.clone())
+                    .map_err(|_| QueueError::QueueHandle);
+
+                (Ok(()), V4l2CaptureQueueHandle::Init(queue_handle?))
+            }
+            _ => (Err(QueueError::State), handle),
+        };
+        self.handle.replace(handle);
+        ret
+    }
+
+    pub fn initialize(&mut self, requested_num_buffers: u32) -> Result<&mut Self, QueueError> {
         // +2 due to HCMP1_HHI_A.h264 needing more
-        self.num_buffers = num_buffers + 2;
+        let requested_num_buffers = requested_num_buffers + 2;
+
         self.handle.replace(match self.handle.take() {
             V4l2CaptureQueueHandle::Init(handle) => {
                 // TODO: check if decoded format is supported.
                 self.format = handle.get_format()?;
                 // TODO: handle 10 bit format negotiation.
-                // TODO: We probably want to switch this back to MmapHandle some day. V4L2 MMAP
-                // buffers are CPU cache-able on some drivers (such as MTK's vcodec), while DMA
-                // buffers in general are not. This is important for detiling efficiency. This will
-                // require us to write a V4L2MMAP backend for VideoFrame though.
-                let handle = handle.request_buffers_generic::<Vec<H>>(
-                    <H as PlaneHandle>::Memory::MEMORY_TYPE,
-                    self.num_buffers,
+                let handle = handle.request_buffers_generic::<V4l2VideoFrame<V>>(
+                    <V::NativeHandle as PlaneHandle>::Memory::MEMORY_TYPE,
+                    requested_num_buffers,
                 )?;
+
+                check_requested_buffer_count(requested_num_buffers, handle.num_free_buffers())?;
+
+                self.num_buffers = requested_num_buffers;
 
                 handle.stream_on()?;
 
                 V4l2CaptureQueueHandle::Streaming(handle.into())
             }
-            _ => todo!("DRC is not supported"),
+            _ => return Err(QueueError::State),
         });
 
         Ok(self)
     }
 
-    pub fn dequeue_buffer(
-        &self,
-        frame_import_cb: &impl Fn(
-            Fourcc,
-            Resolution,
-            Vec<usize>,
-            Vec<H>,
-        ) -> Box<dyn VideoFrame<NativeHandle = Vec<H>>>,
-    ) -> Result<Option<V4l2CaptureBuffer<H>>, QueueError> {
+    pub fn dequeue_buffer(&self) -> Result<Option<V4l2CaptureBuffer<V>>, QueueError> {
         let handle = &*self.handle.borrow();
         match handle {
             V4l2CaptureQueueHandle::Streaming(handle) => match handle.try_dequeue() {
@@ -483,19 +412,9 @@ impl<H: PlaneHandle> V4l2CaptureQueue<H> {
                     log::debug!("capture buffer {} dequeued", buffer.data.index());
                     // TODO handle buffer dequeuing successfully, but having an error
                     // buffer.data.has_error();
-                    let fourcc = Fourcc::from(self.format.pixelformat.to_u32());
-                    let resolution =
-                        Resolution { width: self.format.width, height: self.format.height };
-
-                    let strides: Vec<usize> =
-                        self.format.plane_fmt.iter().map(|x| x.bytesperline as usize).collect();
-                    let native_handle = buffer.take_handles().unwrap();
-                    Ok(Some(V4l2CaptureBuffer::new(
-                        frame_import_cb(fourcc, resolution, strides, native_handle),
-                        buffer,
-                        self.visible_rect,
-                        self.format.clone(),
-                    )))
+                    let mut frame = buffer.take_handles().expect("Missing handle on dequeue!").0;
+                    frame.process_dqbuf(self.device.clone(), &self.format, &buffer.data);
+                    Ok(Some(V4l2CaptureBuffer::new(Arc::new(frame), buffer)))
                 }
                 _ => Ok(None),
             },
@@ -505,30 +424,19 @@ impl<H: PlaneHandle> V4l2CaptureQueue<H> {
 
     // TODO: Plumb in VideoFrames from external Gralloc frame pool instead of reallocating every
     // frame every time.
-    pub fn queue_buffer(
-        &self,
-        frame: Box<dyn VideoFrame<NativeHandle = Vec<H>>>,
-    ) -> Result<(), QueueError> {
+    pub fn queue_buffer(&self, frame: V) -> Result<(), QueueError> {
         let handle = &*self.handle.borrow();
         match handle {
             V4l2CaptureQueueHandle::Streaming(handle) => {
                 let buffer = handle.try_get_free_buffer()?;
                 log::debug!("capture buffer {} queued", buffer.index());
-                let native_handle =
-                    frame.to_native_handle().expect("Failed to export VideoFrame to V4L2 handle");
-                buffer.queue_with_handles(native_handle)?;
+                buffer.queue_with_handles(frame.into())?;
             }
             _ => return Err(QueueError::State),
         }
         Ok(())
     }
-    pub fn num_buffers(&self) -> usize {
-        let handle = &*self.handle.borrow();
-        match handle {
-            V4l2CaptureQueueHandle::Streaming(handle) => handle.num_buffers(),
-            _ => 0,
-        }
-    }
+
     pub fn num_free_buffers(&self) -> usize {
         let handle = &*self.handle.borrow();
         match handle {

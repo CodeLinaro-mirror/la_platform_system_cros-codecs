@@ -5,11 +5,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::backend::v4l2::decoder::stateless::BackendHandle;
 use crate::backend::v4l2::decoder::stateless::V4l2Picture;
 use crate::backend::v4l2::decoder::stateless::V4l2StatelessDecoderBackend;
 use crate::backend::v4l2::decoder::stateless::V4l2StatelessDecoderHandle;
 use crate::backend::v4l2::decoder::V4l2StreamInfo;
+use crate::backend::v4l2::decoder::ADDITIONAL_REFERENCE_FRAME_BUFFER;
 use crate::codec::vp8::parser::Header;
 use crate::codec::vp8::parser::MbLfAdjustments;
 use crate::codec::vp8::parser::Segmentation;
@@ -17,22 +17,24 @@ use crate::decoder::stateless::vp8::StatelessVp8DecoderBackend;
 use crate::decoder::stateless::vp8::Vp8;
 use crate::decoder::stateless::NewPictureError;
 use crate::decoder::stateless::NewPictureResult;
+use crate::decoder::stateless::NewStatelessDecoderError;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessDecoder;
+use crate::decoder::stateless::StatelessDecoderBackend;
 use crate::decoder::stateless::StatelessDecoderBackendPicture;
 use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::device::v4l2::stateless::controls::vp8::V4l2CtrlVp8FrameParams;
+use crate::video_frame::VideoFrame;
 use crate::Fourcc;
 use crate::Rect;
 use crate::Resolution;
 
-/// The number of frames to allocate for this codec. Same as GStreamer's vavp8dec.
-const NUM_FRAMES: usize = 7;
+const NUM_REF_FRAMES: usize = 3;
 
 impl V4l2StreamInfo for &Header {
     fn min_num_frames(&self) -> usize {
-        NUM_FRAMES
+        NUM_REF_FRAMES + ADDITIONAL_REFERENCE_FRAME_BUFFER
     }
 
     fn coded_size(&self) -> Resolution {
@@ -44,24 +46,24 @@ impl V4l2StreamInfo for &Header {
     }
 }
 
-impl StatelessDecoderBackendPicture<Vp8> for V4l2StatelessDecoderBackend {
-    type Picture = Rc<RefCell<V4l2Picture>>;
+impl<V: VideoFrame> StatelessDecoderBackendPicture<Vp8> for V4l2StatelessDecoderBackend<V> {
+    type Picture = Rc<RefCell<V4l2Picture<V>>>;
 }
 
-impl StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend {
+impl<V: VideoFrame> StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend<V> {
     fn new_sequence(&mut self, header: &Header) -> StatelessBackendResult<()> {
-        let coded_size = Resolution::from((header.width as u32, header.height as u32));
-        self.device.initialize_queues(
-            Fourcc::from(b"VP8F"),
-            coded_size,
-            Rect::from(coded_size),
-            NUM_FRAMES as u32,
-        )?;
-        Ok(())
+        self.new_sequence(header, Fourcc::from(b"VP8F"))
     }
 
-    fn new_picture(&mut self, timestamp: u64) -> NewPictureResult<Self::Picture> {
-        let request_buffer = match self.device.alloc_request(timestamp) {
+    fn new_picture(
+        &mut self,
+        timestamp: u64,
+        alloc_cb: &mut dyn FnMut() -> Option<
+            <<Self as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
+        >,
+    ) -> NewPictureResult<Self::Picture> {
+        let frame = alloc_cb().ok_or(NewPictureError::OutOfOutputBuffers)?;
+        let request_buffer = match self.device.alloc_request(timestamp, frame) {
             Ok(buffer) => buffer,
             _ => return Err(NewPictureError::OutOfOutputBuffers),
         };
@@ -69,7 +71,7 @@ impl StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend {
         request_buffer
             .as_ref()
             .borrow_mut()
-            .set_picture_ref(Rc::<RefCell<V4l2Picture>>::downgrade(&picture));
+            .set_picture_ref(Rc::<RefCell<V4l2Picture<V>>>::downgrade(&picture));
         Ok(picture)
     }
 
@@ -84,46 +86,35 @@ impl StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend {
         segmentation: &Segmentation,
         mb_lf_adjust: &MbLfAdjustments,
     ) -> StatelessBackendResult<Self::Handle> {
-        let mut vp8_frame_params = V4l2CtrlVp8FrameParams::new();
+        let mut ref_pictures = Vec::<Rc<RefCell<V4l2Picture<V>>>>::new();
 
-        let request = picture.borrow_mut().request();
-        let mut request = request.as_ref().borrow_mut();
-        request.write(bitstream);
-
-        let mut ref_pictures = Vec::<Rc<RefCell<V4l2Picture>>>::new();
-
-        let mut last_frame_ts: u64 = 0;
-        let mut golden_frame_ts: u64 = 0;
-        let mut alt_frame_ts: u64 = 0;
-
-        match &last_ref {
+        let last_frame_ts = match &last_ref {
             Some(handle) => {
-                ref_pictures.push(handle.handle.borrow().picture.clone());
-                last_frame_ts = handle.timestamp();
+                ref_pictures.push(handle.picture.clone());
+                handle.timestamp()
             }
-            None => (),
+            None => 0,
         };
 
-        match &golden_ref {
+        let golden_frame_ts = match &golden_ref {
             Some(handle) => {
-                ref_pictures.push(handle.handle.borrow().picture.clone());
-                golden_frame_ts = handle.timestamp();
+                ref_pictures.push(handle.picture.clone());
+                handle.timestamp()
             }
-            None => (),
+            None => 0,
         };
 
-        match &alt_ref {
+        let alt_frame_ts = match &alt_ref {
             Some(handle) => {
-                ref_pictures.push(handle.handle.borrow().picture.clone());
-                alt_frame_ts = handle.timestamp();
+                ref_pictures.push(handle.picture.clone());
+                handle.timestamp()
             }
-            None => (),
+            None => 0,
         };
 
         picture.borrow_mut().set_ref_pictures(ref_pictures);
 
-        // last_ref, golden_ref, alt_ref are all None on key frame
-        // and Some on other frames
+        let mut vp8_frame_params = V4l2CtrlVp8FrameParams::new();
         vp8_frame_params
             .set_loop_filter_params(hdr, mb_lf_adjust)
             .set_quantization_params(hdr)
@@ -132,18 +123,21 @@ impl StatelessVp8DecoderBackend for V4l2StatelessDecoderBackend {
             .set_bool_ctx(hdr)
             .set_frame_params(hdr, last_frame_ts, golden_frame_ts, alt_frame_ts);
 
-        request.ioctl(&vp8_frame_params);
+        let request = picture.borrow_mut().request();
+        let mut request = request.as_ref().borrow_mut();
+        request.write(bitstream);
+        request.ioctl(&vp8_frame_params)?;
+        request.submit()?;
 
-        let handle = Rc::new(RefCell::new(BackendHandle { picture: picture.clone() }));
-        request.submit();
-        Ok(V4l2StatelessDecoderHandle { handle: handle, stream_info: self.stream_info.clone() })
+        Ok(V4l2StatelessDecoderHandle {
+            picture: picture.clone(),
+            stream_info: self.stream_info.clone(),
+        })
     }
 }
 
-impl StatelessDecoder<Vp8, V4l2StatelessDecoderBackend> {
-    // Creates a new instance of the decoder using the v4l2 backend.
-    pub fn new_v4l2(blocking_mode: BlockingMode) -> Self {
-        Self::new(V4l2StatelessDecoderBackend::new(), blocking_mode)
-            .expect("Failed to create v4l2 stateless decoder backend")
+impl<V: VideoFrame> StatelessDecoder<Vp8, V4l2StatelessDecoderBackend<V>> {
+    pub fn new_v4l2(blocking_mode: BlockingMode) -> Result<Self, NewStatelessDecoderError> {
+        Self::new(V4l2StatelessDecoderBackend::new()?, blocking_mode)
     }
 }

@@ -3,111 +3,125 @@
 // found in the LICENSE file.
 
 use std::cell::RefCell;
-use std::fs::File;
 use std::os::fd::AsRawFd;
 use std::rc::{Rc, Weak};
 
 use v4l2r::controls::ExtControlTrait;
 use v4l2r::controls::SafeExtControl;
 use v4l2r::ioctl;
-use v4l2r::memory::DmaBufHandle;
 
 use crate::backend::v4l2::decoder::stateless::V4l2Picture;
+use crate::decoder::stateless::StatelessBackendError;
+use crate::decoder::stateless::StatelessBackendResult;
 use crate::device::v4l2::stateless::device::V4l2Device;
 use crate::device::v4l2::stateless::queue::V4l2CaptureBuffer;
 use crate::device::v4l2::stateless::queue::V4l2OutputBuffer;
+use crate::video_frame::VideoFrame;
 
-struct InitRequestHandle {
-    device: V4l2Device,
+struct InitRequestHandle<V: VideoFrame> {
+    device: V4l2Device<V>,
     timestamp: u64,
     handle: ioctl::Request,
     output_buffer: V4l2OutputBuffer,
-    picture: Weak<RefCell<V4l2Picture>>,
+    picture: Weak<RefCell<V4l2Picture<V>>>,
+    frame: V,
 }
 
-impl InitRequestHandle {
+impl<V: VideoFrame> InitRequestHandle<V> {
     fn new(
-        device: V4l2Device,
+        device: V4l2Device<V>,
         timestamp: u64,
         handle: ioctl::Request,
         output_buffer: V4l2OutputBuffer,
+        frame: V,
     ) -> Self {
-        Self { device, timestamp, handle, output_buffer, picture: Weak::new() }
+        Self { device, timestamp, handle, output_buffer, picture: Weak::new(), frame }
     }
     fn which(&self) -> ioctl::CtrlWhich {
         ioctl::CtrlWhich::Request(self.handle.as_raw_fd())
     }
-    fn ioctl<C, T>(&mut self, ctrl: C) -> &mut Self
+    fn ioctl<C, T>(&mut self, ctrl: C) -> StatelessBackendResult<&mut Self>
     where
         C: Into<SafeExtControl<T>>,
         T: ExtControlTrait,
     {
         let mut ctrl: SafeExtControl<T> = ctrl.into();
         ioctl::s_ext_ctrls(&self.device, self.which(), &mut ctrl)
-            .expect("Failed to set output control");
-        self
+            .map_err(|e| StatelessBackendError::Other(anyhow::anyhow!(e)))?;
+        Ok(self)
     }
     fn write(&mut self, data: &[u8]) -> &mut Self {
         self.output_buffer.write(data);
         self
     }
-    fn submit(self) -> PendingRequestHandle {
+    fn submit(self) -> StatelessBackendResult<PendingRequestHandle<V>> {
+        self.device
+            .queue_capture_buffer(self.frame)
+            .map_err(|e| StatelessBackendError::Other(anyhow::anyhow!(e)))?;
         self.output_buffer
             .submit(self.timestamp, self.handle.as_raw_fd())
-            .expect("error needs handling");
-        self.handle.queue().expect("Failed to queue request handle");
-        PendingRequestHandle {
+            .map_err(|e| StatelessBackendError::Other(anyhow::anyhow!(e)))?;
+        self.handle.queue().map_err(|e| StatelessBackendError::Other(anyhow::anyhow!(e)))?;
+        Ok(PendingRequestHandle {
             device: self.device.clone(),
             timestamp: self.timestamp,
             picture: self.picture,
-        }
+        })
     }
-    fn set_picture_ref(&mut self, picture: Weak<RefCell<V4l2Picture>>) {
+    fn set_picture_ref(&mut self, picture: Weak<RefCell<V4l2Picture<V>>>) {
         self.picture = picture;
     }
 }
 
-struct PendingRequestHandle {
-    device: V4l2Device,
+struct PendingRequestHandle<V: VideoFrame> {
+    device: V4l2Device<V>,
     timestamp: u64,
-    picture: Weak<RefCell<V4l2Picture>>,
+    picture: Weak<RefCell<V4l2Picture<V>>>,
 }
 
-impl PendingRequestHandle {
-    fn sync(self) -> DoneRequestHandle {
+impl<V: VideoFrame> PendingRequestHandle<V> {
+    fn sync(self) -> DoneRequestHandle<V> {
         DoneRequestHandle {
             capture_buffer: Rc::new(RefCell::new(self.device.sync(self.timestamp))),
         }
     }
+    fn associate_dequeued_buffer(
+        &mut self,
+        capture_buffer: V4l2CaptureBuffer<V>,
+    ) -> DoneRequestHandle<V> {
+        self.picture.upgrade().unwrap().as_ref().try_borrow_mut().unwrap().drop_references();
+        DoneRequestHandle { capture_buffer: Rc::new(RefCell::new(capture_buffer)) }
+    }
 }
 
-struct DoneRequestHandle {
-    capture_buffer: Rc<RefCell<V4l2CaptureBuffer<DmaBufHandle<File>>>>,
+struct DoneRequestHandle<V: VideoFrame> {
+    capture_buffer: Rc<RefCell<V4l2CaptureBuffer<V>>>,
 }
 
-impl DoneRequestHandle {
-    fn result(&self) -> V4l2Result {
+impl<V: VideoFrame> DoneRequestHandle<V> {
+    fn result(&self) -> V4l2Result<V> {
         V4l2Result { capture_buffer: self.capture_buffer.clone() }
     }
 }
 
 #[derive(Default)]
-enum RequestHandle {
-    Init(InitRequestHandle),
-    Pending(PendingRequestHandle),
-    Done(DoneRequestHandle),
+enum RequestHandle<V: VideoFrame> {
+    Init(InitRequestHandle<V>),
+    Pending(PendingRequestHandle<V>),
+    Done(DoneRequestHandle<V>),
     #[default]
     Unknown,
 }
 
-impl RequestHandle {
+impl<V: VideoFrame> RequestHandle<V> {
     fn new(
-        device: V4l2Device,
+        device: V4l2Device<V>,
         timestamp: u64,
         handle: ioctl::Request,
         output_buffer: V4l2OutputBuffer,
+        frame: V,
     ) -> Self {
-        Self::Init(InitRequestHandle::new(device, timestamp, handle, output_buffer))
+        Self::Init(InitRequestHandle::new(device, timestamp, handle, output_buffer, frame))
     }
     fn timestamp(&self) -> u64 {
         match self {
@@ -123,16 +137,20 @@ impl RequestHandle {
             _ => panic!("ERROR"),
         }
     }
-    fn ioctl<C, T>(&mut self, ctrl: C) -> &mut Self
+    fn ioctl<C, T>(&mut self, ctrl: C) -> StatelessBackendResult<&mut Self>
     where
         C: Into<SafeExtControl<T>>,
         T: ExtControlTrait,
     {
         match self {
-            Self::Init(handle) => handle.ioctl(ctrl),
-            _ => panic!("ERROR"),
+            Self::Init(handle) => handle.ioctl(ctrl)?,
+            _ => {
+                return Err(StatelessBackendError::Other(anyhow::anyhow!(
+                    "incorrect request state"
+                )))
+            }
         };
-        self
+        Ok(self)
     }
     fn write(&mut self, data: &[u8]) -> &mut Self {
         match self {
@@ -144,10 +162,10 @@ impl RequestHandle {
 
     // This method can modify in-place instead of returning a new value. This removes the need for
     // a RefCell in V4l2Request.
-    fn submit(&mut self) {
+    fn submit(&mut self) -> StatelessBackendResult<()> {
         match std::mem::take(self) {
-            Self::Init(handle) => *self = Self::Pending(handle.submit()),
-            _ => panic!("ERROR"),
+            Self::Init(handle) => Ok(*self = Self::Pending(handle.submit()?)),
+            _ => Err(StatelessBackendError::Other(anyhow::anyhow!("incorrect request state"))),
         }
     }
     fn sync(&mut self) {
@@ -157,36 +175,39 @@ impl RequestHandle {
             _ => panic!("ERROR"),
         }
     }
-    fn result(&self) -> V4l2Result {
+    fn result(&self) -> V4l2Result<V> {
         match self {
             Self::Done(handle) => handle.result(),
             _ => panic!("ERROR"),
         }
     }
-    fn set_picture_ref(&mut self, picture: Weak<RefCell<V4l2Picture>>) {
+    fn set_picture_ref(&mut self, picture: Weak<RefCell<V4l2Picture<V>>>) {
         match self {
             Self::Init(handle) => handle.set_picture_ref(picture),
             _ => panic!("ERROR"),
         }
     }
-    fn picture(&mut self) -> Weak<RefCell<V4l2Picture>> {
+    fn associate_dequeued_buffer(&mut self, capture_buffer: V4l2CaptureBuffer<V>) {
         match self {
-            Self::Pending(handle) => handle.picture.clone(),
+            Self::Pending(handle) => {
+                *self = Self::Done(handle.associate_dequeued_buffer(capture_buffer))
+            }
             _ => panic!("ERROR"),
         }
     }
 }
 
-pub struct V4l2Request(RequestHandle);
+pub struct V4l2Request<V: VideoFrame>(RequestHandle<V>);
 
-impl V4l2Request {
+impl<V: VideoFrame> V4l2Request<V> {
     pub fn new(
-        device: V4l2Device,
+        device: V4l2Device<V>,
         timestamp: u64,
         handle: ioctl::Request,
         output_buffer: V4l2OutputBuffer,
+        frame: V,
     ) -> Self {
-        Self(RequestHandle::new(device, timestamp, handle, output_buffer))
+        Self(RequestHandle::new(device, timestamp, handle, output_buffer, frame))
     }
     pub fn timestamp(&self) -> u64 {
         self.0.timestamp()
@@ -194,44 +215,35 @@ impl V4l2Request {
     pub fn which(&self) -> ioctl::CtrlWhich {
         self.0.which()
     }
-    pub fn ioctl<C, T>(&mut self, ctrl: C) -> &mut Self
+    pub fn ioctl<C, T>(&mut self, ctrl: C) -> StatelessBackendResult<&mut Self>
     where
         C: Into<SafeExtControl<T>>,
         T: ExtControlTrait,
     {
-        self.0.ioctl(ctrl);
-        self
+        self.0.ioctl(ctrl)?;
+        Ok(self)
     }
     pub fn write(&mut self, data: &[u8]) -> &mut Self {
         self.0.write(data);
         self
     }
-    pub fn submit(&mut self) {
-        self.0.submit();
+    pub fn submit(&mut self) -> StatelessBackendResult<()> {
+        self.0.submit()
     }
     pub fn sync(&mut self) {
         self.0.sync();
     }
-    pub fn result(&self) -> V4l2Result {
+    pub fn result(&self) -> V4l2Result<V> {
         self.0.result()
     }
-    pub fn set_picture_ref(&mut self, picture: Weak<RefCell<V4l2Picture>>) {
+    pub fn set_picture_ref(&mut self, picture: Weak<RefCell<V4l2Picture<V>>>) {
         self.0.set_picture_ref(picture);
     }
-    pub fn picture(&mut self) -> Weak<RefCell<V4l2Picture>> {
-        self.0.picture()
+    pub fn associate_dequeued_buffer(&mut self, capture_buffer: V4l2CaptureBuffer<V>) {
+        self.0.associate_dequeued_buffer(capture_buffer)
     }
 }
 
-pub struct V4l2Result {
-    capture_buffer: Rc<RefCell<V4l2CaptureBuffer<DmaBufHandle<File>>>>,
-}
-
-impl V4l2Result {
-    pub fn length(&self) -> usize {
-        self.capture_buffer.borrow().length()
-    }
-    pub fn read(&self, data: &mut [u8]) {
-        self.capture_buffer.borrow().read(data)
-    }
+pub struct V4l2Result<V: VideoFrame> {
+    pub capture_buffer: Rc<RefCell<V4l2CaptureBuffer<V>>>,
 }
