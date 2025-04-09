@@ -41,7 +41,7 @@ impl C2DecoderBackend for C2VaapiDecoder {
         Ok(Self { display: display })
     }
 
-    fn supported_output_formats(&self) -> Result<Vec<Fourcc>, String> {
+    fn supported_output_formats(&self, fourcc: Fourcc) -> Result<Vec<Fourcc>, String> {
         let image_fmts = self
             .display
             .query_image_formats()
