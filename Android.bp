@@ -76,6 +76,7 @@ rust_test_host {
 rust_defaults {
     name: "libcros_codecs_tests_defaults",
     rustlibs: [
+        "libandroid_logger",
         "libargh",
         "libcros_codecs",
         "libenv_logger",
@@ -86,6 +87,7 @@ rust_defaults {
         x86_64: {
             enabled: true,
             features: [
+                "android",
                 "vaapi",
                 "backend",
             ],
@@ -93,6 +95,7 @@ rust_defaults {
         arm64: {
             enabled: true,
             features: [
+                "android",
                 "v4l2",
                 "backend",
             ],
