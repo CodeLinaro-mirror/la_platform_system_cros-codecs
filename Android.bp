@@ -133,6 +133,15 @@ rust_binary {
     vendor: true,
 }
 
+rust_binary {
+    name: "image_processor_perf_test",
+    srcs: ["examples/perf_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    // This has the binary deployed to the same place as its dependencies by adb sync,
+    // which is /system/vendor/bin/ on the device.
+    vendor: true,
+}
+
 filegroup {
     name: "ccdec_test_data",
     srcs: [
