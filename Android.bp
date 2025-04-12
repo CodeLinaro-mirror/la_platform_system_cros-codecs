@@ -76,6 +76,7 @@ rust_test_host {
 rust_defaults {
     name: "libcros_codecs_tests_defaults",
     rustlibs: [
+        "libandroid_logger",
         "libargh",
         "libcros_codecs",
         "libenv_logger",
@@ -86,6 +87,7 @@ rust_defaults {
         x86_64: {
             enabled: true,
             features: [
+                "android",
                 "vaapi",
                 "backend",
             ],
@@ -93,6 +95,7 @@ rust_defaults {
         arm64: {
             enabled: true,
             features: [
+                "android",
                 "v4l2",
                 "backend",
             ],
@@ -127,6 +130,15 @@ rust_binary {
 rust_binary {
     name: "ccenc",
     srcs: ["examples/ccenc/main.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    // This has the binary deployed to the same place as its dependencies by adb sync,
+    // which is /system/vendor/bin/ on the device.
+    vendor: true,
+}
+
+rust_binary {
+    name: "image_processor_perf_test",
+    srcs: ["examples/perf_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     // This has the binary deployed to the same place as its dependencies by adb sync,
     // which is /system/vendor/bin/ on the device.
