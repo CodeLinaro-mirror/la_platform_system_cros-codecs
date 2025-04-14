@@ -47,6 +47,7 @@ rust_library {
     name: "libcros_codecs",
     defaults: ["libcros_codecs_defaults"],
     enabled: false,
+    rustlibs: ["libstatic_assertions"],
     arch: {
         x86_64: {
             enabled: true,
