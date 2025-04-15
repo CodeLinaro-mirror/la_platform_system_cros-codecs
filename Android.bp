@@ -146,6 +146,15 @@ rust_binary {
     vendor: true,
 }
 
+rust_test {
+    name: "ccdec_vp8_test",
+    srcs: ["tests/ccdec/vp8.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_vp8.xml",
+    data_bins: ["ccdec"],
+}
+
 filegroup {
     name: "ccdec_test_data",
     srcs: [
