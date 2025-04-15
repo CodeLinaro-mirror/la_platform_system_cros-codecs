@@ -34,7 +34,7 @@ impl C2DecoderBackend for C2V4L2Decoder {
     }
 
     // TODO: Actually query the driver for this information.
-    fn supported_output_formats(&self) -> Result<Vec<Fourcc>, String> {
+    fn supported_output_formats(&self, fourcc: Fourcc) -> Result<Vec<Fourcc>, String> {
         Ok(vec![Fourcc::from(b"MM21")])
     }
 
