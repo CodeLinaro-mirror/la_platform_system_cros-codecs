@@ -209,6 +209,8 @@ pub fn fourcc_for_v4l2_stateless(fourcc: Fourcc) -> Result<Fourcc, String> {
 /// The conventions here largely follow these of libyuv.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum DecodedFormat {
+    /// ARGB interleaved, 8 bits per sample.
+    AR24,
     /// Y, U and V planes, 4:2:0 sampling, 8 bits per sample.
     I420,
     /// One Y and one interleaved UV plane, 4:2:0 sampling, 8 bits per sample.
@@ -239,6 +241,7 @@ impl FromStr for DecodedFormat {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
+            "ar24" | "AR24" => Ok(DecodedFormat::AR24),
             "i420" | "I420" => Ok(DecodedFormat::I420),
             "i422" | "I422" => Ok(DecodedFormat::I422),
             "i444" | "I444" => Ok(DecodedFormat::I444),
@@ -251,7 +254,8 @@ impl FromStr for DecodedFormat {
             "i412" | "I412" => Ok(DecodedFormat::I412),
             "mm21" | "MM21" => Ok(DecodedFormat::MM21),
             _ => Err("unrecognized output format. \
-                Valid values: i420, nv12, i422, i444, i010, i012, i210, i212, i410, i412, mm21"),
+                Valid values: ar24, i420, nv12, i422, i444, i010, i012, i210, i212, i410, i412, \
+                mm21"),
         }
     }
 }
@@ -259,6 +263,7 @@ impl FromStr for DecodedFormat {
 impl From<Fourcc> for DecodedFormat {
     fn from(fourcc: Fourcc) -> DecodedFormat {
         match fourcc.to_string().as_str() {
+            "AR24" => DecodedFormat::AR24,
             "I420" => DecodedFormat::I420,
             "NV12" | "NM12" => DecodedFormat::NV12,
             "MM21" => DecodedFormat::MM21,
@@ -270,6 +275,7 @@ impl From<Fourcc> for DecodedFormat {
 impl From<DecodedFormat> for Fourcc {
     fn from(format: DecodedFormat) -> Fourcc {
         match format {
+            DecodedFormat::AR24 => Fourcc::from(b"AR24"),
             DecodedFormat::I420 => Fourcc::from(b"I420"),
             DecodedFormat::NV12 => Fourcc::from(b"NV12"),
             DecodedFormat::MM21 => Fourcc::from(b"MM21"),
@@ -424,7 +430,7 @@ pub fn decoded_frame_size(format: DecodedFormat, width: usize, height: usize) ->
             u_size + uv_size
         }
         DecodedFormat::I410 | DecodedFormat::I412 => (width * height * 2) * 3,
-        DecodedFormat::MM21 => panic!("Unable to convert to MM21"),
+        _ => panic!("Unable to convert to {:?}", format),
     }
 }
 
