@@ -150,9 +150,6 @@ rust_test {
     name: "ccdec_vp8_test",
     srcs: ["tests/ccdec/vp8.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    rustlibs: [
-        "liblazy_static",
-    ],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_vp8.xml",
     data_bins: ["ccdec"],
