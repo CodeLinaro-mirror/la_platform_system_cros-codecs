@@ -47,6 +47,7 @@ rust_library {
     name: "libcros_codecs",
     defaults: ["libcros_codecs_defaults"],
     enabled: false,
+    rustlibs: ["libstatic_assertions"],
     arch: {
         x86_64: {
             enabled: true,
@@ -143,6 +144,15 @@ rust_binary {
     // This has the binary deployed to the same place as its dependencies by adb sync,
     // which is /system/vendor/bin/ on the device.
     vendor: true,
+}
+
+rust_test {
+    name: "ccdec_vp8_test",
+    srcs: ["tests/ccdec/vp8.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_vp8.xml",
+    data_bins: ["ccdec"],
 }
 
 filegroup {
