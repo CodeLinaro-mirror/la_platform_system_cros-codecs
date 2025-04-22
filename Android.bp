@@ -74,6 +74,8 @@ rust_library {
     rustlibs: [
         "liblazy_static",
         "liblog_rust",
+        "libregex",
+        "libthiserror",
     ],
     crate_name: "cros_codecs_test_common",
 }
