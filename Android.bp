@@ -68,6 +68,16 @@ rust_library {
     },
 }
 
+rust_library {
+    name: "libcros_codecs_test_common",
+    srcs: ["tests/lib.rs"],
+    rustlibs: [
+        "liblazy_static",
+        "liblog_rust",
+    ],
+    crate_name: "cros_codecs_test_common",
+}
+
 rust_test_host {
     name: "libcros_codecs_test",
     defaults: ["libcros_codecs_defaults"],
@@ -109,6 +119,9 @@ rust_test {
     name: "ccdec_test",
     srcs: ["tests/ccdec_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: [
+        "libcros_codecs_test_common",
+    ],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_test.xml",
     data: [":ccdec_test_data"],
@@ -151,7 +164,7 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_vp8_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: [
-        "liblazy_static",
+        "libcros_codecs_test_common",
     ],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_vp8_test.xml",
