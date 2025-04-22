@@ -30,6 +30,7 @@ rust_defaults {
         "libgbm_sys",
         "libnix",
         "libzerocopy",
+	"librand",
     ],
     aliases: ["cros_libva:libva"],
     apex_available: [
