@@ -110,7 +110,7 @@ rust_test {
     srcs: ["tests/ccdec_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     test_suites: ["general-tests"],
-    test_config: "tests/AndroidTest.xml",
+    test_config: "tests/configs/ccdec_test.xml",
     data: [":ccdec_test_data"],
     data_bins: ["ccdec"],
 }
@@ -148,13 +148,13 @@ rust_binary {
 
 rust_test {
     name: "ccdec_vp8_test",
-    srcs: ["tests/ccdec/vp8.rs"],
+    srcs: ["tests/ccdec/ccdec_vp8_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: [
         "liblazy_static",
     ],
     test_suites: ["general-tests"],
-    test_config: "tests/configs/ccdec_vp8.xml",
+    test_config: "tests/configs/ccdec_vp8_test.xml",
     data_bins: ["ccdec"],
 }
 
