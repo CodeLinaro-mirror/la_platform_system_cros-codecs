@@ -30,7 +30,7 @@ rust_defaults {
         "libgbm_sys",
         "libnix",
         "libzerocopy",
-	"librand",
+        "librand",
     ],
     aliases: ["cros_libva:libva"],
     apex_available: [
@@ -183,6 +183,15 @@ rust_test {
     ],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_vp9_test.xml",
+    data_bins: ["ccdec"],
+}
+
+rust_test {
+    name: "ccdec_h264_test",
+    srcs: ["tests/ccdec/ccdec_h264_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_h264_test.xml",
     data_bins: ["ccdec"],
 }
 
