@@ -30,6 +30,7 @@ rust_defaults {
         "libgbm_sys",
         "libnix",
         "libzerocopy",
+        "librand",
     ],
     aliases: ["cros_libva:libva"],
     apex_available: [
@@ -143,6 +144,22 @@ rust_binary {
     prefer_rlib: true,
 }
 
+// Base case cros-codecs encoding tests.
+rust_test {
+    name: "ccenc_test",
+    srcs: ["tests/ccenc_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: [
+        "libcros_codecs_test_common",
+    ],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccenc_test.xml",
+    data: [
+        ":ccenc_test_data",
+    ],
+    data_bins: ["ccenc"],
+}
+
 rust_binary {
     name: "ccenc",
     srcs: ["examples/ccenc/main.rs"],
@@ -150,6 +167,7 @@ rust_binary {
     // This has the binary deployed to the same place as its dependencies by adb sync,
     // which is /system/vendor/bin/ on the device.
     vendor: true,
+    prefer_rlib: true,
 }
 
 rust_binary {
@@ -185,6 +203,15 @@ rust_test {
     data_bins: ["ccdec"],
 }
 
+rust_test {
+    name: "ccdec_h264_test",
+    srcs: ["tests/ccdec/ccdec_h264_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_h264_test.xml",
+    data_bins: ["ccdec"],
+}
+
 filegroup {
     name: "ccdec_test_data",
     srcs: [
@@ -198,5 +225,14 @@ filegroup {
         "src/codec/vp8/test_data/test-25fps.vp8.json",
         "src/codec/vp9/test_data/test-25fps.vp9",
         "src/codec/vp9/test_data/test-25fps.vp9.json",
+    ],
+}
+
+filegroup {
+    name: "ccenc_test_data",
+    srcs: [
+        // The original video is processed with ffmpeg to losslessly reduce the
+        // number of frames from 850 to 30 frames.
+        "tests/ccenc/test_data/desktop2-320x180_30frames.vp9.webm",
     ],
 }
