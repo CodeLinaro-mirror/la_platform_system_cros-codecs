@@ -221,6 +221,15 @@ rust_test {
     data_bins: ["ccdec"],
 }
 
+rust_test {
+    name: "ccdec_av1_test",
+    srcs: ["tests/ccdec/ccdec_av1_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_av1_test.xml",
+    data_bins: ["ccdec"],
+}
+
 filegroup {
     name: "ccdec_test_data",
     srcs: [
