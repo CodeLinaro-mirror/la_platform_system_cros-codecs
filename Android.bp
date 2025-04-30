@@ -196,7 +196,7 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_vp9_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: [
-        "liblazy_static",
+        "libcros_codecs_test_common",
     ],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_vp9_test.xml",
