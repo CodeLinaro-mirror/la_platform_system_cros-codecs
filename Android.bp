@@ -73,6 +73,7 @@ rust_library {
     name: "libcros_codecs_test_common",
     srcs: ["tests/lib.rs"],
     rustlibs: [
+        "libchrono",
         "liblazy_static",
         "liblog_rust",
         "libregex",
@@ -133,9 +134,7 @@ rust_binary {
     name: "ccdec",
     srcs: ["examples/ccdec/main.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    rustlibs: [
-        "libserde_json",
-    ],
+    rustlibs: ["libserde_json"],
     // This has the binary deployed to the same place as its dependencies by adb sync,
     // which is /system/vendor/bin/ on the device.
     vendor: true,
