@@ -30,6 +30,7 @@ rust_defaults {
         "libgbm_sys",
         "libnix",
         "libzerocopy",
+        "librand",
     ],
     aliases: ["cros_libva:libva"],
     apex_available: [
@@ -72,6 +73,7 @@ rust_library {
     name: "libcros_codecs_test_common",
     srcs: ["tests/lib.rs"],
     rustlibs: [
+        "libchrono",
         "liblazy_static",
         "liblog_rust",
         "libregex",
@@ -121,9 +123,7 @@ rust_test {
     name: "ccdec_test",
     srcs: ["tests/ccdec_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    rustlibs: [
-        "libcros_codecs_test_common",
-    ],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_test.xml",
     data: [":ccdec_test_data"],
@@ -134,13 +134,25 @@ rust_binary {
     name: "ccdec",
     srcs: ["examples/ccdec/main.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    rustlibs: [
-        "libserde_json",
-    ],
+    rustlibs: ["libserde_json"],
     // This has the binary deployed to the same place as its dependencies by adb sync,
     // which is /system/vendor/bin/ on the device.
     vendor: true,
     prefer_rlib: true,
+}
+
+// Base case cros-codecs encoding tests.
+rust_test {
+    name: "ccenc_test",
+    srcs: ["tests/ccenc_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccenc_test.xml",
+    data: [
+        ":ccenc_test_data",
+    ],
+    data_bins: ["ccenc"],
 }
 
 rust_binary {
@@ -150,6 +162,7 @@ rust_binary {
     // This has the binary deployed to the same place as its dependencies by adb sync,
     // which is /system/vendor/bin/ on the device.
     vendor: true,
+    prefer_rlib: true,
 }
 
 rust_binary {
@@ -165,9 +178,7 @@ rust_test {
     name: "ccdec_vp8_test",
     srcs: ["tests/ccdec/ccdec_vp8_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    rustlibs: [
-        "libcros_codecs_test_common",
-    ],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_vp8_test.xml",
     data_bins: ["ccdec"],
@@ -177,11 +188,37 @@ rust_test {
     name: "ccdec_vp9_test",
     srcs: ["tests/ccdec/ccdec_vp9_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    rustlibs: [
-        "liblazy_static",
-    ],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_vp9_test.xml",
+    data_bins: ["ccdec"],
+}
+
+rust_test {
+    name: "ccdec_h264_test",
+    srcs: ["tests/ccdec/ccdec_h264_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_h264_test.xml",
+    data_bins: ["ccdec"],
+}
+
+rust_test {
+    name: "ccdec_h265_test",
+    srcs: ["tests/ccdec/ccdec_h265_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_h265_test.xml",
+    data_bins: ["ccdec"],
+}
+
+rust_test {
+    name: "ccdec_av1_test",
+    srcs: ["tests/ccdec/ccdec_av1_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccdec_av1_test.xml",
     data_bins: ["ccdec"],
 }
 
@@ -198,5 +235,14 @@ filegroup {
         "src/codec/vp8/test_data/test-25fps.vp8.json",
         "src/codec/vp9/test_data/test-25fps.vp9",
         "src/codec/vp9/test_data/test-25fps.vp9.json",
+    ],
+}
+
+filegroup {
+    name: "ccenc_test_data",
+    srcs: [
+        // The original video is processed with ffmpeg to losslessly reduce the
+        // number of frames from 850 to 30 frames.
+        "tests/ccenc/test_data/desktop2-320x180_30frames.vp9.webm",
     ],
 }

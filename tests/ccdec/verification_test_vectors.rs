@@ -10,11 +10,16 @@ use lazy_static::lazy_static;
 use std::collections::HashMap;
 
 lazy_static! {
-    /// A HashMap lazily initialized to contain VP8 test filenames categorized by group.
+    /// VP8 test filenames categorized by group.
     pub static ref VP8_FILENAMES: HashMap<&'static str, Vec<&'static str>> = vp8_files();
+    /// VP9 test filenames categorized by profile, group and test type.
+    pub static ref VP9_WEBM_FILES: HashMap<&'static str, HashMap<&'static str, HashMap<&'static str, Vec<&'static str>>>> = vp9_webm_files();
+    /// H264 test filenames categorized by group.
+    pub static ref H264_FILENAMES: HashMap<&'static str, Vec<&'static str>> = h264_files();
 }
 
-/// Provides a collection of VP8 test vector files categorized by test type.
+#[allow(dead_code)]
+/// Provides VP8 test vector files categorized by group.
 pub fn vp8_files() -> HashMap<&'static str, Vec<&'static str>> {
     let mut vp8_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
     vp8_files.insert(
@@ -29,12 +34,10 @@ pub fn vp8_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/vp8/inter_multi_coeff/vp80-04-partitions-1406.ivf",
         ],
     );
-
     vp8_files.insert(
         "inter_segment",
         vec!["test_vectors/vp8/inter_segment/vp80-03-segmentation-1407.ivf"],
     );
-
     vp8_files.insert(
         "inter",
         vec![
@@ -64,17 +67,14 @@ pub fn vp8_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/vp8/inter/vp80-05-sharpness-1443.ivf",
         ],
     );
-
     vp8_files.insert(
         "intra_multi_coeff",
         vec!["test_vectors/vp8/intra_multi_coeff/vp80-03-segmentation-1414.ivf"],
     );
-
     vp8_files.insert(
         "intra_segment",
         vec!["test_vectors/vp8/intra_segment/vp80-03-segmentation-1415.ivf"],
     );
-
     vp8_files.insert(
         "intra",
         vec![
@@ -85,7 +85,6 @@ pub fn vp8_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/vp8/intra/vp80-03-segmentation-1401.ivf",
         ],
     );
-
     vp8_files.insert(
         "comprehensive",
         vec![
@@ -109,6 +108,519 @@ pub fn vp8_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/vp8/vp80-00-comprehensive-018.ivf",
         ],
     );
-
     vp8_files
+}
+
+#[allow(dead_code)]
+/// These files come from the WebM test streams and are grouped according to
+/// (rounded down) level, i.e. "group1" consists of level 1 and 1.1 streams,
+/// "group2" of level 2 and 2.1, etc. This helps to keep together tests with
+/// similar amounts of intended behavior/expected stress on devices.
+pub fn vp9_webm_files(
+) -> HashMap<&'static str, HashMap<&'static str, HashMap<&'static str, Vec<&'static str>>>> {
+    let mut vp9_webm_files = HashMap::new();
+    // --- Profile 0 ---
+    let mut profile_0_groups = HashMap::new();
+    // Profile 0 - Group 1
+    let mut p0_group1 = HashMap::new();
+    p0_group1.insert(
+        "buf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_256X144_fr15_bd8_8buf_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_256X144_fr15_bd8_8buf_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_256X144_fr15_bd8_8buf_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_384X192_fr30_bd8_8buf_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_384X192_fr30_bd8_8buf_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_384X192_fr30_bd8_8buf_l11.ivf",
+        ],
+    );
+    p0_group1.insert(
+        "frm_resize",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_256X144_fr15_bd8_frm_resize_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_256X144_fr15_bd8_frm_resize_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_256X144_fr15_bd8_frm_resize_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_384X192_fr30_bd8_frm_resize_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_384X192_fr30_bd8_frm_resize_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_384X192_fr30_bd8_frm_resize_l11.ivf",
+        ],
+    );
+    p0_group1.insert(
+        "gf_dist",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_256X144_fr15_bd8_gf_dist_4_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_256X144_fr15_bd8_gf_dist_4_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_256X144_fr15_bd8_gf_dist_4_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_384X192_fr30_bd8_gf_dist_4_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_384X192_fr30_bd8_gf_dist_4_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_384X192_fr30_bd8_gf_dist_4_l11.ivf",
+        ],
+    );
+    p0_group1.insert(
+        "odd_size",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_248X144_fr15_bd8_odd_size_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_248X144_fr15_bd8_odd_size_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_248X144_fr15_bd8_odd_size_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_376X184_fr30_bd8_odd_size_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_376X184_fr30_bd8_odd_size_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_376X184_fr30_bd8_odd_size_l11.ivf",
+        ],
+    );
+    p0_group1.insert(
+        "sub8x8",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_256X144_fr15_bd8_sub8X8_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_256X144_fr15_bd8_sub8X8_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_256X144_fr15_bd8_sub8X8_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_384X192_fr30_bd8_sub8X8_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_384X192_fr30_bd8_sub8X8_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_384X192_fr30_bd8_sub8X8_l11.ivf",
+        ],
+    );
+    p0_group1.insert(
+        "sub8x8_sf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_256X144_fr15_bd8_sub8x8_sf_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_256X144_fr15_bd8_sub8x8_sf_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_256X144_fr15_bd8_sub8x8_sf_l1.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_384X192_fr30_bd8_sub8x8_sf_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_384X192_fr30_bd8_sub8x8_sf_l11.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_384X192_fr30_bd8_sub8x8_sf_l11.ivf",
+        ],
+    );
+    profile_0_groups.insert("group1", p0_group1);
+    // Profile 0 - Group 2
+    let mut p0_group2 = HashMap::new();
+    p0_group2.insert(
+        "buf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_480X256_fr30_bd8_8buf_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_480X256_fr30_bd8_8buf_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_480X256_fr30_bd8_8buf_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_640X384_fr30_bd8_8buf_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_640X384_fr30_bd8_8buf_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_640X384_fr30_bd8_8buf_l21.ivf",
+        ],
+    );
+    p0_group2.insert(
+        "frm_resize",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_480X256_fr30_bd8_frm_resize_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_480X256_fr30_bd8_frm_resize_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_480X256_fr30_bd8_frm_resize_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_640X384_fr30_bd8_frm_resize_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_640X384_fr30_bd8_frm_resize_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_640X384_fr30_bd8_frm_resize_l21.ivf",
+        ],
+    );
+    p0_group2.insert(
+        "gf_dist",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_480X256_fr30_bd8_gf_dist_4_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_480X256_fr30_bd8_gf_dist_4_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_480X256_fr30_bd8_gf_dist_4_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_640X384_fr30_bd8_gf_dist_4_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_640X384_fr30_bd8_gf_dist_4_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_640X384_fr30_bd8_gf_dist_4_l21.ivf",
+        ],
+    );
+    p0_group2.insert(
+        "odd_size",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_472X248_fr30_bd8_odd_size_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_472X248_fr30_bd8_odd_size_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_472X248_fr30_bd8_odd_size_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_632X376_fr30_bd8_odd_size_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_632X376_fr30_bd8_odd_size_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_632X376_fr30_bd8_odd_size_l21.ivf",
+        ],
+    );
+    p0_group2.insert(
+        "sub8x8",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_480X256_fr30_bd8_sub8X8_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_480X256_fr30_bd8_sub8X8_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_480X256_fr30_bd8_sub8X8_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_640X384_fr30_bd8_sub8X8_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_640X384_fr30_bd8_sub8X8_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_640X384_fr30_bd8_sub8X8_l21.ivf",
+        ],
+    );
+    p0_group2.insert(
+        "sub8x8_sf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_480X256_fr30_bd8_sub8x8_sf_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_480X256_fr30_bd8_sub8x8_sf_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_480X256_fr30_bd8_sub8x8_sf_l2.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_640X384_fr30_bd8_sub8x8_sf_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_640X384_fr30_bd8_sub8x8_sf_l21.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_640X384_fr30_bd8_sub8x8_sf_l21.ivf",
+        ],
+    );
+    profile_0_groups.insert("group2", p0_group2);
+    // Profile 0 - Group 3
+    let mut p0_group3 = HashMap::new();
+    p0_group3.insert(
+        "buf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_1080X512_fr30_bd8_8buf_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_1080X512_fr30_bd8_8buf_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_1080X512_fr30_bd8_8buf_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_1280X768_fr30_bd8_8buf_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_1280X768_fr30_bd8_8buf_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_1280X768_fr30_bd8_8buf_l31.ivf",
+        ],
+    );
+    p0_group3.insert(
+        "frm_resize",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_1080X512_fr30_bd8_frm_resize_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_1080X512_fr30_bd8_frm_resize_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_1080X512_fr30_bd8_frm_resize_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_1280X768_fr30_bd8_frm_resize_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_1280X768_fr30_bd8_frm_resize_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_1280X768_fr30_bd8_frm_resize_l31.ivf",
+        ],
+    );
+    p0_group3.insert(
+        "gf_dist",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_1080X512_fr30_bd8_gf_dist_4_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_1080X512_fr30_bd8_gf_dist_4_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_1080X512_fr30_bd8_gf_dist_4_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_1280X768_fr30_bd8_gf_dist_4_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_1280X768_fr30_bd8_gf_dist_4_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_1280X768_fr30_bd8_gf_dist_4_l31.ivf",
+        ],
+    );
+    p0_group3.insert(
+        "odd_size",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_1080X504_fr30_bd8_odd_size_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_1080X504_fr30_bd8_odd_size_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_1080X504_fr30_bd8_odd_size_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_1280X768_fr30_bd8_odd_size_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_1280X768_fr30_bd8_odd_size_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_1280X768_fr30_bd8_odd_size_l31.ivf",
+        ],
+    );
+    p0_group3.insert(
+        "sub8x8",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_1080X512_fr30_bd8_sub8X8_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_1080X512_fr30_bd8_sub8X8_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_1080X512_fr30_bd8_sub8X8_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_1280X768_fr30_bd8_sub8X8_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_1280X768_fr30_bd8_sub8X8_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_1280X768_fr30_bd8_sub8X8_l31.ivf",
+        ],
+    );
+    p0_group3.insert(
+        "sub8x8_sf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_1080X512_fr30_bd8_sub8x8_sf_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_1080X512_fr30_bd8_sub8x8_sf_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_1080X512_fr30_bd8_sub8x8_sf_l3.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_1280X768_fr30_bd8_sub8x8_sf_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_1280X768_fr30_bd8_sub8x8_sf_l31.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_1280X768_fr30_bd8_sub8x8_sf_l31.ivf",
+        ],
+    );
+    profile_0_groups.insert("group3", p0_group3);
+    // Profile 0 - Group 4
+    let mut p0_group4 = HashMap::new();
+    p0_group4.insert(
+        "buf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_2048X1088_fr30_bd8_8buf_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_2048X1088_fr30_bd8_8buf_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_2048X1088_fr30_bd8_8buf_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_2048X1088_fr60_bd8_6buf_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_2048X1088_fr60_bd8_6buf_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_2048X1088_fr60_bd8_6buf_l41.ivf",
+        ],
+    );
+    p0_group4.insert(
+        "frm_resize",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_2048X1088_fr30_bd8_frm_resize_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_2048X1088_fr30_bd8_frm_resize_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_2048X1088_fr30_bd8_frm_resize_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_2048X1088_fr60_bd8_frm_resize_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_2048X1088_fr60_bd8_frm_resize_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_2048X1088_fr60_bd8_frm_resize_l41.ivf",
+        ],
+    );
+    p0_group4.insert(
+        "gf_dist",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_2048X1088_fr30_bd8_gf_dist_4_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_2048X1088_fr30_bd8_gf_dist_4_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_2048X1088_fr30_bd8_gf_dist_4_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_2048X1088_fr60_bd8_gf_dist_5_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_2048X1088_fr60_bd8_gf_dist_5_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_2048X1088_fr60_bd8_gf_dist_5_l41.ivf",
+        ],
+    );
+    p0_group4.insert(
+        "odd_size",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_2040X1080_fr30_bd8_odd_size_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_2040X1080_fr30_bd8_odd_size_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_2040X1080_fr30_bd8_odd_size_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_2040X1080_fr60_bd8_odd_size_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_2040X1080_fr60_bd8_odd_size_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_2040X1080_fr60_bd8_odd_size_l41.ivf",
+        ],
+    );
+    p0_group4.insert(
+        "sub8x8",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_2048X1088_fr30_bd8_sub8X8_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_2048X1088_fr30_bd8_sub8X8_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_2048X1088_fr30_bd8_sub8X8_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_2048X1088_fr60_bd8_sub8X8_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_2048X1088_fr60_bd8_sub8X8_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_2048X1088_fr60_bd8_sub8X8_l41.ivf",
+        ],
+    );
+    p0_group4.insert(
+        "sub8x8_sf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_2048X1088_fr30_bd8_sub8x8_sf_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_2048X1088_fr30_bd8_sub8x8_sf_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_2048X1088_fr30_bd8_sub8x8_sf_l4.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_2048X1088_fr60_bd8_sub8x8_sf_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_2048X1088_fr60_bd8_sub8x8_sf_l41.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_2048X1088_fr60_bd8_sub8x8_sf_l41.ivf",
+        ],
+    );
+    profile_0_groups.insert("group4", p0_group4);
+    // Profile 0 - Level 5.0
+    // Name this level "5.0" instead of 5 to ensure it runs before 5.1.
+    let mut p0_level5_0 = HashMap::new();
+    p0_level5_0.insert(
+        "buf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_4096X2176_fr30_bd8_4buf_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_4096X2176_fr30_bd8_4buf_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_4096X2176_fr30_bd8_4buf_l5.ivf",
+        ],
+    );
+    p0_level5_0.insert(
+        "frm_resize",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_4096X2176_fr30_bd8_frm_resize_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_4096X2176_fr30_bd8_frm_resize_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_4096X2176_fr30_bd8_frm_resize_l5.ivf",
+        ],
+    );
+    p0_level5_0.insert(
+        "gf_dist",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_4096X2176_fr30_bd8_gf_dist_6_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_4096X2176_fr30_bd8_gf_dist_6_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_4096X2176_fr30_bd8_gf_dist_6_l5.ivf",
+        ],
+    );
+    p0_level5_0.insert(
+        "odd_size",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_4088X2168_fr30_bd8_odd_size_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_4088X2168_fr30_bd8_odd_size_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_4088X2168_fr30_bd8_odd_size_l5.ivf",
+        ],
+    );
+    p0_level5_0.insert(
+        "sub8x8",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_4096X2176_fr30_bd8_sub8X8_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_4096X2176_fr30_bd8_sub8X8_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_4096X2176_fr30_bd8_sub8X8_l5.ivf",
+        ],
+    );
+    p0_level5_0.insert(
+        "sub8x8_sf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_4096X2176_fr30_bd8_sub8x8_sf_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_4096X2176_fr30_bd8_sub8x8_sf_l5.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_4096X2176_fr30_bd8_sub8x8_sf_l5.ivf",
+        ],
+    );
+    profile_0_groups.insert("level5_0", p0_level5_0);
+    // Profile 0 - Level 5.1
+    let mut p0_level5_1 = HashMap::new();
+    p0_level5_1.insert(
+        "buf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/buf/crowd_run_4096X2176_fr60_bd8_4buf_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/grass_1_4096X2176_fr60_bd8_4buf_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/buf/street1_1_4096X2176_fr60_bd8_4buf_l51.ivf",
+        ],
+    );
+    p0_level5_1.insert(
+        "frm_resize",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/crowd_run_4096X2176_fr60_bd8_frm_resize_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/grass_1_4096X2176_fr60_bd8_frm_resize_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/frm_resize/street1_1_4096X2176_fr60_bd8_frm_resize_l51.ivf",
+        ],
+    );
+    p0_level5_1.insert(
+        "gf_dist",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/crowd_run_4096X2176_fr60_bd8_gf_dist_10_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/grass_1_4096X2176_fr60_bd8_gf_dist_10_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/gf_dist/street1_1_4096X2176_fr60_bd8_gf_dist_10_l51.ivf",
+        ],
+    );
+    p0_level5_1.insert(
+        "odd_size",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/odd_size/crowd_run_4088X2168_fr60_bd8_odd_size_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/grass_1_4088X2168_fr60_bd8_odd_size_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/odd_size/street1_1_4088X2168_fr60_bd8_odd_size_l51.ivf",
+        ],
+    );
+    p0_level5_1.insert(
+        "sub8x8",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/crowd_run_4096X2176_fr60_bd8_sub8X8_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/grass_1_4096X2176_fr60_bd8_sub8X8_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8X8/street1_1_4096X2176_fr60_bd8_sub8X8_l51.ivf",
+        ],
+    );
+    p0_level5_1.insert(
+        "sub8x8_sf",
+        vec![
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/crowd_run_4096X2176_fr60_bd8_sub8X8_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/grass_1_4096X2176_fr60_bd8_sub8x8_sf_l51.ivf",
+            "test_vectors/vp9/Profile_0_8bit/sub8x8_sf/street1_1_4096X2176_fr60_bd8_sub8x8_sf_l51.ivf",
+        ],
+    );
+    profile_0_groups.insert("level5_1", p0_level5_1);
+    vp9_webm_files.insert("profile_0", profile_0_groups);
+    vp9_webm_files
+}
+
+#[allow(dead_code)]
+/// Provides H.264 test vector files categorized by group.
+pub fn h264_files() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut h264_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    h264_files.insert(
+        "baseline",
+        vec![
+            "test_vectors/h264/baseline/AUD_MW_E.h264",
+            "test_vectors/h264/baseline/BA1_Sony_D.h264",
+            "test_vectors/h264/baseline/BA2_Sony_F.h264",
+            "test_vectors/h264/baseline/BAMQ1_JVC_C.h264",
+            "test_vectors/h264/baseline/BAMQ2_JVC_C.h264",
+            "test_vectors/h264/baseline/BANM_MW_D.h264",
+            "test_vectors/h264/baseline/BA_MW_D.h264",
+            "test_vectors/h264/baseline/CI_MW_D.h264",
+            "test_vectors/h264/baseline/CVSE2_Sony_B.h264",
+            "test_vectors/h264/baseline/HCBP1_HHI_A.h264",
+            "test_vectors/h264/baseline/HCBP2_HHI_A.h264",
+            "test_vectors/h264/baseline/LS_SVA_D.h264",
+            "test_vectors/h264/baseline/MIDR_MW_D.h264",
+            "test_vectors/h264/baseline/MPS_MW_A.h264",
+            "test_vectors/h264/baseline/MR1_MW_A.h264",
+            "test_vectors/h264/baseline/MR2_MW_A.h264",
+            "test_vectors/h264/baseline/NL1_Sony_D.h264",
+            "test_vectors/h264/baseline/NL2_Sony_H.h264",
+            "test_vectors/h264/baseline/NLMQ1_JVC_C.h264",
+            "test_vectors/h264/baseline/NLMQ2_JVC_C.h264",
+            "test_vectors/h264/baseline/NRF_MW_E.h264",
+            "test_vectors/h264/baseline/SVA_BA1_B.h264",
+            "test_vectors/h264/baseline/SVA_BA2_D.h264",
+            "test_vectors/h264/baseline/SVA_NL1_B.h264",
+            "test_vectors/h264/baseline/SVA_NL2_E.h264",
+        ],
+    );
+    h264_files.insert(
+        "main",
+        vec![
+            "test_vectors/h264/main/CABA1_SVA_B.h264",
+            "test_vectors/h264/main/CABA1_Sony_D.h264",
+            "test_vectors/h264/main/CABA2_SVA_B.h264",
+            "test_vectors/h264/main/CABA2_Sony_E.h264",
+            "test_vectors/h264/main/CABA3_SVA_B.h264",
+            "test_vectors/h264/main/CABA3_Sony_C.h264",
+            "test_vectors/h264/main/CABA3_TOSHIBA_E.h264",
+            "test_vectors/h264/main/CACQP3_Sony_D.h264",
+            "test_vectors/h264/main/CANL1_SVA_B.h264",
+            "test_vectors/h264/main/CANL1_Sony_E.h264",
+            "test_vectors/h264/main/CANL1_TOSHIBA_G.h264",
+            "test_vectors/h264/main/CANL2_SVA_B.h264",
+            "test_vectors/h264/main/CANL2_Sony_E.h264",
+            "test_vectors/h264/main/CANL3_SVA_B.h264",
+            "test_vectors/h264/main/CANL3_Sony_C.h264",
+            "test_vectors/h264/main/CANL4_SVA_B.h264",
+            "test_vectors/h264/main/CAPCM1_Sand_E.h264",
+            "test_vectors/h264/main/CAPCMNL1_Sand_E.h264",
+            "test_vectors/h264/main/CAPM3_Sony_D.h264",
+            "test_vectors/h264/main/CAQP1_Sony_B.h264",
+            "test_vectors/h264/main/CAWP1_TOSHIBA_E.h264",
+            "test_vectors/h264/main/CAWP5_TOSHIBA_E.h264",
+            "test_vectors/h264/main/CVBS3_Sony_C.h264",
+            "test_vectors/h264/main/CVPCMNL1_SVA_C.h264",
+            "test_vectors/h264/main/CVPCMNL2_SVA_C.h264",
+            "test_vectors/h264/main/CVSE3_Sony_H.h264",
+            "test_vectors/h264/main/CVSEFDFT3_Sony_E.h264",
+            "test_vectors/h264/main/CVWP1_TOSHIBA_E.h264",
+            "test_vectors/h264/main/CVWP2_TOSHIBA_E.h264",
+            "test_vectors/h264/main/CVWP3_TOSHIBA_E.h264",
+            "test_vectors/h264/main/CVWP5_TOSHIBA_E.h264",
+            "test_vectors/h264/main/NL3_SVA_E.h264",
+            "test_vectors/h264/main/camp_mot_frm0_full.h264",
+            "test_vectors/h264/main/cvmp_mot_frm0_full_B.h264",
+            "test_vectors/h264/main/src19td.IBP.h264",
+            "test_vectors/h264/main/HCMP1_HHI_A.h264",
+        ],
+    );
+    // The following test vectors are separated because they don't verify that all
+    // slice header's |first_mb_in_slice| is zero. Stateful decoders, who have their own
+    // H.264 parsers, might support them, though.
+    h264_files.insert(
+        "first_mb_in_slice",
+        vec![
+            "test_vectors/h264/baseline/BA1_FT_C.h264",
+            "test_vectors/h264/baseline/BASQP1_Sony_C.h264",
+            "test_vectors/h264/baseline/CI1_FT_B.h264",
+            "test_vectors/h264/baseline/SVA_Base_B.h264",
+            "test_vectors/h264/baseline/SVA_CL1_E.h264",
+            "test_vectors/h264/baseline/SVA_FM1_E.h264",
+            "test_vectors/h264/baseline/MR1_BT_A.h264",
+            "test_vectors/h264/main/CABACI3_Sony_B.h264",
+            "test_vectors/h264/main/CABAST3_Sony_E.h264",
+            "test_vectors/h264/main/CABASTBR3_Sony_B.h264",
+            "test_vectors/h264/main/SL1_SVA_B.h264",
+        ],
+    );
+    h264_files.insert(
+        "high",
+        vec![
+            "test_vectors/h264/high/FREH12_B.h264",
+            "test_vectors/h264/high/FREH1_B.h264",
+            "test_vectors/h264/high/FREH2_B.h264",
+            "test_vectors/h264/high/FREH3.h264",
+            "test_vectors/h264/high/FREH8.h264",
+            "test_vectors/h264/high/FREH9.h264",
+            "test_vectors/h264/high/HCAFR1_HHI.h264",
+            "test_vectors/h264/high/HCAFR2_HHI.h264",
+            "test_vectors/h264/high/HCAFR3_HHI.h264",
+            "test_vectors/h264/high/HCAFR4_HHI.h264",
+            "test_vectors/h264/high/HCHP1_HHI_B.h264",
+            "test_vectors/h264/high/HCHP2_HHI_A.h264",
+            "test_vectors/h264/high/HPCADQ_BRCM_B.h264",
+            "test_vectors/h264/high/HPCALQ_BRCM_B.h264",
+            "test_vectors/h264/high/HPCANL_BRCM_C.h264",
+            "test_vectors/h264/high/HPCAQ2LQ_BRCM_B.h264",
+            "test_vectors/h264/high/HPCA_BRCM_C.h264",
+            "test_vectors/h264/high/HPCVNL_BRCM_A.h264",
+            "test_vectors/h264/high/HPCV_BRCM_A.h264",
+        ],
+    );
+    h264_files
 }
