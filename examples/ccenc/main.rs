@@ -117,11 +117,11 @@ where
             let bytes_per_row =
                 align_up(visible_resolution.width as usize, horizontal_subsampling[plane])
                     / horizontal_subsampling[plane]
-                    * bpp[plane];
+                    * (bpp[plane] as usize);
             let coded_bytes_per_row =
                 align_up(input_coded_resolution.width as usize, horizontal_subsampling[plane])
                     / horizontal_subsampling[plane]
-                    * bpp[plane];
+                    * (bpp[plane] as usize);
             let mut h_pad: Vec<u8> = vec![0; coded_bytes_per_row - bytes_per_row];
             let mut v_pad: Vec<u8> = vec![0; coded_bytes_per_row];
             let num_rows =
