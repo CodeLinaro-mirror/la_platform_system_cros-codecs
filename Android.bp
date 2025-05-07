@@ -226,6 +226,7 @@ rust_test {
     name: "ccenc_vp9_test",
     srcs: ["tests/ccenc/ccenc_vp9_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccenc_vp9_test.xml",
     data_bins: ["ccenc"],
