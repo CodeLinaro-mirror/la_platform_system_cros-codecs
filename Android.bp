@@ -235,6 +235,7 @@ rust_test {
     name: "ccenc_h264_test",
     srcs: ["tests/ccenc/ccenc_h264_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccenc_h264_test.xml",
     data_bins: ["ccenc"],
