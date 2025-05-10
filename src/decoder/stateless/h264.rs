@@ -906,6 +906,9 @@ where
             self.drain()?;
         }
 
+        // Bump the DPB as per C.4.5.3 to cover clauses 1, 4, 5 and 6.
+        self.ready_queue.extend(self.codec.bump_as_needed().map(|x| x.into()));
+
         // C.4.5.1, C.4.5.2
         // If the current decoded picture is the second field of a complementary
         // reference field pair, add to DPB.
@@ -935,9 +938,6 @@ where
         } else {
             self.add_to_ready_queue(pic, handle);
         }
-
-        // Bump the DPB as per C.4.5.3 to cover clauses 1, 4, 5 and 6.
-        self.ready_queue.extend(self.codec.bump_as_needed().map(|x| x.into()));
 
         Ok(())
     }
@@ -973,6 +973,8 @@ where
 
             self.codec.dpb.sliding_window_marking(&mut pic, sps);
 
+            self.ready_queue.extend(self.codec.bump_as_needed().map(|x| x.into()));
+
             if self.codec.dpb.interlaced() {
                 let (first_field, second_field) = PictureData::split_frame(pic);
 
@@ -981,8 +983,6 @@ where
             } else {
                 self.codec.dpb.store_picture(pic.into_rc(), None)?;
             }
-
-            self.ready_queue.extend(self.codec.bump_as_needed().map(|x| x.into()));
 
             unused_short_term_frame_num += 1;
             unused_short_term_frame_num %= max_frame_num;

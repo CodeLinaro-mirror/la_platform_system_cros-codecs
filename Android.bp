@@ -135,8 +135,8 @@ rust_binary {
     srcs: ["examples/ccdec/main.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libserde_json"],
-    // This has the binary deployed to the same place as its dependencies by adb sync,
-    // which is /system/vendor/bin/ on the device.
+    // Install target to /vendor/bin (via `adb sync`). Needed for runtime linking
+    // only if any of shared dependencies (e.g., libcros_libva) are also vendor-installed
     vendor: true,
     prefer_rlib: true,
 }
@@ -159,8 +159,8 @@ rust_binary {
     name: "ccenc",
     srcs: ["examples/ccenc/main.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    // This has the binary deployed to the same place as its dependencies by adb sync,
-    // which is /system/vendor/bin/ on the device.
+    // Install target to /vendor/bin (via `adb sync`). Needed for runtime linking
+    // only if any of shared dependencies (e.g., libcros_libva) are also vendor-installed
     vendor: true,
     prefer_rlib: true,
 }
@@ -169,11 +169,12 @@ rust_binary {
     name: "image_processor_perf_test",
     srcs: ["examples/perf_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
-    // This has the binary deployed to the same place as its dependencies by adb sync,
-    // which is /system/vendor/bin/ on the device.
+    // Install target to /vendor/bin (via `adb sync`). Needed for runtime linking
+    // only if any of shared dependencies (e.g., libcros_libva) are also vendor-installed
     vendor: true,
 }
 
+// TODO(b/416047856): Configure test execution according to Hardware and Software Dep.
 rust_test {
     name: "ccdec_vp8_test",
     srcs: ["tests/ccdec/ccdec_vp8_test.rs"],
@@ -208,6 +209,7 @@ rust_test {
     name: "ccdec_h265_test",
     srcs: ["tests/ccdec/ccdec_h265_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_h265_test.xml",
     data_bins: ["ccdec"],
@@ -217,9 +219,30 @@ rust_test {
     name: "ccdec_av1_test",
     srcs: ["tests/ccdec/ccdec_av1_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
     test_suites: ["general-tests"],
     test_config: "tests/configs/ccdec_av1_test.xml",
     data_bins: ["ccdec"],
+}
+
+rust_test {
+    name: "ccenc_vp9_test",
+    srcs: ["tests/ccenc/ccenc_vp9_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccenc_vp9_test.xml",
+    data_bins: ["ccenc"],
+}
+
+rust_test {
+    name: "ccenc_h264_test",
+    srcs: ["tests/ccenc/ccenc_h264_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
+    test_suites: ["general-tests"],
+    test_config: "tests/configs/ccenc_h264_test.xml",
+    data_bins: ["ccenc"],
 }
 
 filegroup {

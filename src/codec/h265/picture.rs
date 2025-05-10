@@ -148,6 +148,10 @@ impl PictureData {
         self.reference = reference;
     }
 
+    pub fn is_long_term(&self) -> bool {
+        self.reference == Reference::LongTerm
+    }
+
     pub fn reference(&self) -> &Reference {
         &self.reference
     }

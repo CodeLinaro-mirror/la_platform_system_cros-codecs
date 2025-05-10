@@ -81,6 +81,8 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
 
     fn fourcc(&self) -> Fourcc;
 
+    fn modifier(&self) -> u64;
+
     // Outputs visible resolution. Use pitch and plane size for coded resolution calculations.
     fn resolution(&self) -> Resolution;
 
@@ -137,7 +139,10 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
             | DecodedFormat::I212
             | DecodedFormat::I410
             | DecodedFormat::I412 => 3,
-            DecodedFormat::NV12 | DecodedFormat::MM21 => 2,
+            DecodedFormat::NV12
+            | DecodedFormat::MM21
+            | DecodedFormat::MT2T
+            | DecodedFormat::P010 => 2,
         }
     }
 
@@ -155,7 +160,9 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
                     | DecodedFormat::I012
                     | DecodedFormat::I210
                     | DecodedFormat::I212
-                    | DecodedFormat::MM21 => {
+                    | DecodedFormat::MM21
+                    | DecodedFormat::MT2T
+                    | DecodedFormat::P010 => {
                         if plane_idx == 0 {
                             1
                         } else {
@@ -183,7 +190,9 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
                     | DecodedFormat::NV12
                     | DecodedFormat::I010
                     | DecodedFormat::I012
-                    | DecodedFormat::MM21 => {
+                    | DecodedFormat::MM21
+                    | DecodedFormat::MT2T
+                    | DecodedFormat::P010 => {
                         if plane_idx == 0 {
                             1
                         } else {
@@ -203,26 +212,40 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
         ret
     }
 
-    fn get_bytes_per_element(&self) -> Vec<usize> {
-        let mut ret: Vec<usize> = vec![];
+    fn get_bytes_per_element(&self) -> Vec<f32> {
+        let mut ret: Vec<f32> = vec![];
         for plane_idx in 0..self.num_planes() {
             if self.is_compressed() {
-                ret.push(1);
+                ret.push(1.0);
             } else {
                 ret.push(match self.decoded_format().unwrap() {
-                    DecodedFormat::AR24 => 4,
-                    DecodedFormat::I420 | DecodedFormat::I422 | DecodedFormat::I444 => 1,
+                    DecodedFormat::AR24 => 4.0,
+                    DecodedFormat::I420 | DecodedFormat::I422 | DecodedFormat::I444 => 1.0,
                     DecodedFormat::I010
                     | DecodedFormat::I012
                     | DecodedFormat::I210
                     | DecodedFormat::I212
                     | DecodedFormat::I410
-                    | DecodedFormat::I412 => 2,
+                    | DecodedFormat::I412 => 2.0,
+                    DecodedFormat::P010 => {
+                        if plane_idx == 0 {
+                            2.0
+                        } else {
+                            4.0
+                        }
+                    }
+                    DecodedFormat::MT2T => {
+                        if plane_idx == 0 {
+                            1.25
+                        } else {
+                            2.5
+                        }
+                    }
                     DecodedFormat::NV12 | DecodedFormat::MM21 => {
                         if plane_idx == 0 {
-                            1
+                            1.0
                         } else {
-                            2
+                            2.0
                         }
                     }
                 })
@@ -249,9 +272,10 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
 
         for plane in 0..self.num_planes() {
             let minimum_pitch =
-                align_up(self.resolution().width as usize, horizontal_subsampling[plane])
-                    * bytes_per_element[plane]
-                    / horizontal_subsampling[plane];
+                ((align_up(self.resolution().width as usize, horizontal_subsampling[plane]) as f32)
+                    * (bytes_per_element[plane])
+                    / (horizontal_subsampling[plane] as f32)) as usize;
+
             if plane_pitch[plane] < minimum_pitch {
                 return Err(format!(
                     "Pitch of plane {} is insufficient to accomodate format! Expected {}, got {}",

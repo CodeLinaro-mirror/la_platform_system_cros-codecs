@@ -16,6 +16,14 @@ lazy_static! {
     pub static ref VP9_WEBM_FILES: HashMap<&'static str, HashMap<&'static str, HashMap<&'static str, Vec<&'static str>>>> = vp9_webm_files();
     /// H264 test filenames categorized by group.
     pub static ref H264_FILENAMES: HashMap<&'static str, Vec<&'static str>> = h264_files();
+    /// H265 test filenames categorized by group.
+    pub static ref H265_FILENAMES: HashMap<&'static str, Vec<&'static str>> = h265_files();
+    /// H265 test filenames filed from bugs.
+    pub static ref H265_FILES_FROM_BUGS: HashMap<&'static str, Vec<&'static str>> = h265_files_from_bugs();
+    /// AV1 test filenames categorized by bit depth.
+    pub static ref AV1_FILES: HashMap<&'static str, Vec<&'static str>> = av1_files();
+    /// AV1 AOM test filenames categorized by group.
+    pub static ref AV1_AOM_8BIT_FILES: HashMap<&'static str, Vec<&'static str>> = av1_aom_8bit_files();
 }
 
 #[allow(dead_code)]
@@ -623,4 +631,375 @@ pub fn h264_files() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h264_files
+}
+
+#[allow(dead_code)]
+/// Provides H.265 test vector files categorized by group.
+pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut h265_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    // "Main" vectors are split into sub groups to be able to run with smaller timeouts.
+    h265_files.insert(
+        "main_part_1",
+        vec![
+            "test_vectors/hevc/main/AMP_A_Samsung_7.hevc",
+            "test_vectors/hevc/main/AMP_B_Samsung_7.hevc",
+            "test_vectors/hevc/main/AMP_D_Hisilicon.hevc",
+            "test_vectors/hevc/main/AMP_E_Hisilicon.hevc",
+            "test_vectors/hevc/main/AMP_F_Hisilicon_3.hevc",
+            "test_vectors/hevc/main/AMVP_A_MTK_4.hevc",
+            "test_vectors/hevc/main/AMVP_B_MTK_4.hevc",
+            "test_vectors/hevc/main/AMVP_C_Samsung_7.hevc",
+            "test_vectors/hevc/main/CAINIT_A_SHARP_4.hevc",
+            "test_vectors/hevc/main/CAINIT_B_SHARP_4.hevc",
+            "test_vectors/hevc/main/CAINIT_C_SHARP_3.hevc",
+            "test_vectors/hevc/main/CAINIT_D_SHARP_3.hevc",
+            "test_vectors/hevc/main/CAINIT_E_SHARP_3.hevc",
+            "test_vectors/hevc/main/CAINIT_F_SHARP_3.hevc",
+            "test_vectors/hevc/main/CAINIT_G_SHARP_3.hevc",
+            "test_vectors/hevc/main/CAINIT_H_SHARP_3.hevc",
+            "test_vectors/hevc/main/CIP_A_Panasonic_3.hevc",
+            "test_vectors/hevc/main/cip_B_NEC_3.hevc",
+            "test_vectors/hevc/main/CIP_C_Panasonic_2.hevc",
+            "test_vectors/hevc/main/DBLK_A_SONY_3.hevc",
+            "test_vectors/hevc/main/DBLK_B_SONY_3.hevc",
+            "test_vectors/hevc/main/DBLK_C_SONY_3.hevc",
+            "test_vectors/hevc/main/DBLK_D_VIXS_2.hevc",
+            "test_vectors/hevc/main/DBLK_E_VIXS_2.hevc",
+            "test_vectors/hevc/main/DBLK_F_VIXS_2.hevc",
+            "test_vectors/hevc/main/DBLK_G_VIXS_2.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2",
+        vec![
+            "test_vectors/hevc/main/DELTAQP_B_SONY_3.hevc",
+            "test_vectors/hevc/main/DELTAQP_C_SONY_3.hevc",
+            "test_vectors/hevc/main/DSLICE_A_HHI_5.hevc",
+            "test_vectors/hevc/main/DSLICE_B_HHI_5.hevc",
+            "test_vectors/hevc/main/DSLICE_C_HHI_5.hevc",
+            "test_vectors/hevc/main/ENTP_A_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/ENTP_B_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/ENTP_C_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/EXT_A_ericsson_4.hevc",
+            "test_vectors/hevc/main/FILLER_A_Sony_1.hevc",
+            "test_vectors/hevc/main/HRD_A_Fujitsu_3.hevc",
+            "test_vectors/hevc/main/INITQP_A_Sony_1.hevc",
+            "test_vectors/hevc/main/ipcm_A_NEC_3.hevc",
+            "test_vectors/hevc/main/ipcm_B_NEC_3.hevc",
+            "test_vectors/hevc/main/ipcm_C_NEC_3.hevc",
+            "test_vectors/hevc/main/ipcm_D_NEC_3.hevc",
+            "test_vectors/hevc/main/ipcm_E_NEC_2.hevc",
+            "test_vectors/hevc/main/IPRED_A_docomo_2.hevc",
+            "test_vectors/hevc/main/IPRED_C_Mitsubishi_3.hevc",
+            "test_vectors/hevc/main/LS_A_Orange_2.hevc",
+            "test_vectors/hevc/main/LS_B_Orange_4.hevc",
+            "test_vectors/hevc/main/LTRPSPS_A_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/MAXBINS_A_TI_5.hevc",
+            "test_vectors/hevc/main/MAXBINS_B_TI_5.hevc",
+            "test_vectors/hevc/main/MAXBINS_C_TI_5.hevc",
+            "test_vectors/hevc/main/MERGE_A_TI_3.hevc",
+            "test_vectors/hevc/main/MERGE_B_TI_3.hevc",
+            "test_vectors/hevc/main/MERGE_C_TI_3.hevc",
+            "test_vectors/hevc/main/MERGE_D_TI_3.hevc",
+            "test_vectors/hevc/main/MERGE_E_TI_3.hevc",
+            "test_vectors/hevc/main/MERGE_F_MTK_4.hevc",
+            "test_vectors/hevc/main/MERGE_G_HHI_4.hevc",
+            "test_vectors/hevc/main/MVCLIP_A_qualcomm_3.hevc",
+            "test_vectors/hevc/main/MVDL1ZERO_A_docomo_4.hevc",
+            "test_vectors/hevc/main/MVEDGE_A_qualcomm_3.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_3",
+        vec![
+            "test_vectors/hevc/main/OPFLAG_A_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/OPFLAG_B_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/OPFLAG_C_Qualcomm_1.hevc",
+            "test_vectors/hevc/main/PMERGE_A_TI_3.hevc",
+            "test_vectors/hevc/main/PMERGE_B_TI_3.hevc",
+            "test_vectors/hevc/main/PMERGE_C_TI_3.hevc",
+            "test_vectors/hevc/main/PMERGE_D_TI_3.hevc",
+            "test_vectors/hevc/main/PMERGE_E_TI_3.hevc",
+            "test_vectors/hevc/main/PPS_A_qualcomm_7.hevc",
+            "test_vectors/hevc/main/PS_B_VIDYO_3.hevc",
+            "test_vectors/hevc/main/RPLM_A_qualcomm_4.hevc",
+            "test_vectors/hevc/main/RPS_A_docomo_5.hevc",
+            "test_vectors/hevc/main/RPS_B_qualcomm_5.hevc",
+            "test_vectors/hevc/main/RPS_E_qualcomm_5.hevc",
+            "test_vectors/hevc/main/RPS_F_docomo_2.hevc",
+            "test_vectors/hevc/main/RQT_A_HHI_4.hevc",
+            "test_vectors/hevc/main/RQT_B_HHI_4.hevc",
+            "test_vectors/hevc/main/RQT_C_HHI_4.hevc",
+            "test_vectors/hevc/main/RQT_D_HHI_4.hevc",
+            "test_vectors/hevc/main/RQT_E_HHI_4.hevc",
+            "test_vectors/hevc/main/RQT_F_HHI_4.hevc",
+            "test_vectors/hevc/main/RQT_G_HHI_4.hevc",
+            "test_vectors/hevc/main/SAO_A_MediaTek_4.hevc",
+            "test_vectors/hevc/main/SAO_B_MediaTek_5.hevc",
+            "test_vectors/hevc/main/SAO_C_Samsung_5.hevc",
+            "test_vectors/hevc/main/SAODBLK_A_MainConcept_4.hevc",
+            "test_vectors/hevc/main/SAODBLK_B_MainConcept_4.hevc",
+            "test_vectors/hevc/main/SAO_D_Samsung_5.hevc",
+            "test_vectors/hevc/main/SAO_E_Canon_4.hevc",
+            "test_vectors/hevc/main/SAO_F_Canon_3.hevc",
+            "test_vectors/hevc/main/SAO_G_Canon_3.hevc",
+            "test_vectors/hevc/main/SAO_H_Parabola_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4",
+        vec![
+            "test_vectors/hevc/main/SDH_A_Orange_4.hevc",
+            "test_vectors/hevc/main/SLICES_A_Rovi_3.hevc",
+            "test_vectors/hevc/main/SLPPLP_A_VIDYO_2.hevc",
+            "test_vectors/hevc/main/STRUCT_A_Samsung_7.hevc",
+            "test_vectors/hevc/main/STRUCT_B_Samsung_7.hevc",
+            "test_vectors/hevc/main/TILES_A_Cisco_2.hevc",
+            "test_vectors/hevc/main/TMVP_A_MS_3.hevc",
+            "test_vectors/hevc/main/TSCL_A_VIDYO_5.hevc",
+            "test_vectors/hevc/main/TSCL_B_VIDYO_4.hevc",
+            "test_vectors/hevc/main/TSKIP_A_MS_3.hevc",
+            "test_vectors/hevc/main/TUSIZE_A_Samsung_1.hevc",
+            "test_vectors/hevc/main/VPSID_A_VIDYO_2.hevc",
+            "test_vectors/hevc/main/WP_A_Toshiba_3.hevc",
+            "test_vectors/hevc/main/WP_B_Toshiba_3.hevc",
+            "test_vectors/hevc/main/WPP_A_ericsson_MAIN_2.hevc",
+            "test_vectors/hevc/main/WPP_B_ericsson_MAIN_2.hevc",
+            "test_vectors/hevc/main/WPP_C_ericsson_MAIN_2.hevc",
+            "test_vectors/hevc/main/WPP_D_ericsson_MAIN_2.hevc",
+            "test_vectors/hevc/main/WPP_E_ericsson_MAIN_2.hevc",
+            "test_vectors/hevc/main/WPP_F_ericsson_MAIN_2.hevc",
+        ],
+    );
+    // TODO(b/414855002): Add H.265 test vectors filed from bugs.
+    h265_files
+}
+
+#[allow(dead_code)]
+/// Provides H.265 test vector files from bugs that are applicable to testing on
+/// only VA-API.
+pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut h265_files_from_bugs: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    h265_files_from_bugs.insert(
+        "239819547",
+        vec![
+            "test_vectors/h265/main/BUMPING_A_ericsson_1.hevc",
+            "test_vectors/h265/main/NoOutPrior_B_Qualcomm_1.hevc",
+        ],
+    );
+    h265_files_from_bugs.insert(
+        "239927523",
+        vec![
+            "test_vectors/h265/main/NUT_A_ericsson_5.hevc",
+            "test_vectors/h265/main/RAP_A_docomo_6.hevc",
+            "test_vectors/h265/main/RAP_B_Bossen_2.hevc",
+        ],
+    );
+    h265_files_from_bugs.insert(
+        "239936640",
+        vec![
+            "test_vectors/h265/main/SLIST_A_Sony_5.hevc",
+            "test_vectors/h265/main/SLIST_B_Sony_9.hevc",
+            "test_vectors/h265/main/SLIST_C_Sony_4.hevc",
+            "test_vectors/h265/main/SLIST_D_Sony_9.hevc",
+        ],
+    );
+    h265_files_from_bugs.insert("241775056", vec!["test_vectors/h265/main/POC_A_Bossen_3.hevc"]);
+    h265_files_from_bugs.insert("241731431", vec!["test_vectors/h265/main/RPS_D_ericsson_6.hevc"]);
+    h265_files_from_bugs.insert("241733687", vec!["test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"]);
+    h265_files_from_bugs.insert("241727534", vec!["test_vectors/h265/main/RPLM_B_qualcomm_4.hevc"]);
+    h265_files_from_bugs
+        .insert("241731425", vec!["test_vectors/h265/main/VPSSPSPPS_A_MainConcept_1.hevc"]);
+    h265_files_from_bugs
+        .insert("241772308", vec!["test_vectors/h265/main/NoOutPrior_A_Qualcomm_1.hevc"]);
+    h265_files_from_bugs.insert("242708185", vec!["test_vectors/h265/main/RPS_C_ericsson_5.hevc"]);
+    h265_files_from_bugs.insert(
+        "251179086",
+        vec![
+            "test_vectors/h265/main/DELTAQP_A_BRCM_4.hevc",
+            "test_vectors/h265/main/TILES_B_Cisco_1.hevc",
+        ],
+    );
+    h265_files_from_bugs
+}
+
+#[allow(dead_code)]
+/// Provides AV1 test vector files categorized by bit depth.
+pub fn av1_files() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut av1_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    av1_files.insert(
+        "8bit",
+        vec![
+            "test_vectors/av1/8-bit/00000527.ivf",
+            "test_vectors/av1/8-bit/00000535.ivf",
+            "test_vectors/av1/8-bit/00000548.ivf",
+            "test_vectors/av1/8-bit/48_delayed.ivf",
+            "test_vectors/av1/8-bit/av1-1-b8-02-allintra.ivf",
+            "test_vectors/av1/8-bit/frames_refs_short_signaling.ivf",
+            "test_vectors/av1/8-bit/non_uniform_tiling.ivf",
+            "test_vectors/av1/8-bit/test-25fps-192x288-only-tile-cols-is-power-of-2.ivf",
+            "test_vectors/av1/8-bit/test-25fps-192x288-only-tile-rows-is-power-of-2.ivf",
+            "test_vectors/av1/8-bit/test-25fps-192x288-tile-rows-3-tile-cols-3.ivf",
+            "test_vectors/av1/8-bit/llama_av1_240p_200kbps_24fps.ivf",
+        ],
+    );
+    av1_files
+}
+
+#[allow(dead_code)]
+/// Provides AV1 AOM 8bit test vector files categorized by group.
+pub fn av1_aom_8bit_files() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut av1_aom_8bit_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    av1_aom_8bit_files.insert(
+        "quantizer",
+        vec![
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-00.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-01.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-02.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-03.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-04.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-05.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-06.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-07.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-08.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-09.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-10.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-11.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-12.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-13.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-14.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-15.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-16.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-17.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-18.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-19.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-20.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-21.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-22.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-23.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-24.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-25.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-26.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-27.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-28.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-29.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-30.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-31.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-32.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-33.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-34.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-35.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-36.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-37.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-38.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-39.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-40.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-41.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-42.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-43.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-44.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-45.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-46.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-47.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-48.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-49.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-50.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-51.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-52.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-53.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-54.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-55.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-56.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-57.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-58.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-59.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-60.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-61.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-62.ivf",
+            "test_vectors/av1/aom/av1-1-b8-00-quantizer-63.ivf",
+        ],
+    );
+    av1_aom_8bit_files.insert(
+        "size",
+        vec![
+            "test_vectors/av1/aom/av1-1-b8-01-size-64x64.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-64x66.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-66x64.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-66x66.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-196x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-198x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-200x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-202x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-208x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-210x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-224x226.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x196.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x198.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x200.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x202.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x208.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x210.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x224.ivf",
+            "test_vectors/av1/aom/av1-1-b8-01-size-226x226.ivf",
+        ],
+    );
+    av1_aom_8bit_files.insert("allintra", vec!["test_vectors/av1/aom/av1-1-b8-02-allintra.ivf"]);
+    av1_aom_8bit_files.insert("cdfupdate", vec!["test_vectors/av1/aom/av1-1-b8-04-cdfupdate.ivf"]);
+    av1_aom_8bit_files.insert(
+        "motionvec",
+        vec![
+            "test_vectors/av1/aom/av1-1-b8-05-mv.ivf",
+            "test_vectors/av1/aom/av1-1-b8-06-mfmv.ivf",
+        ],
+    );
+    av1_aom_8bit_files
 }

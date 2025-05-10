@@ -19,6 +19,8 @@ use crate::video_frame::VideoFrame;
 use crate::EncodedFormat;
 use crate::Fourcc;
 
+use drm_fourcc::DrmModifier;
+
 #[derive(Clone, Debug)]
 pub struct C2VaapiDecoderOptions {
     pub libva_device_path: Option<PathBuf>,
@@ -49,10 +51,22 @@ impl C2DecoderBackend for C2VaapiDecoder {
 
         let mut supported_formats: Vec<Fourcc> = Vec::new();
         for format in image_fmts.iter() {
-            supported_formats.push(Fourcc::from(format.fourcc));
+            let fourcc = Fourcc::from(format.fourcc);
+            // Minigbm does not support YUV420 for decode usage, only camera write on I915.
+            // TODO: We should be able to query minigbm to ask it what decoding formats it
+            // supports.
+            if fourcc != Fourcc::from(b"I420") {
+                supported_formats.push(fourcc);
+            }
         }
 
         return Ok(supported_formats);
+    }
+
+    fn modifier(&self) -> u64 {
+        // TODO: There should be some way to dynamically query this? This will definitely be a
+        // problem for different generations of Intel platforms.
+        u64::from(DrmModifier::I915_y_tiled)
     }
 
     fn get_decoder<V: VideoFrame + 'static>(

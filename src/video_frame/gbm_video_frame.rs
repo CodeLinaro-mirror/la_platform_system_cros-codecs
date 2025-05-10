@@ -211,12 +211,6 @@ impl GbmVideoFrame {
         ret
     }
 
-    #[allow(dead_code)]
-    fn get_modifier(&self) -> u64 {
-        // SAFETY: This assumes self.bo[0] contains a valid GBM buffer object.
-        unsafe { gbm_bo_get_modifier(self.bo[0]) }
-    }
-
     fn map_helper(&self, is_writable: bool) -> Result<GbmMapping, String> {
         let offsets = self.get_plane_offset();
         let mut ret = GbmMapping {
@@ -249,7 +243,7 @@ impl GbmVideoFrame {
             (),
             dma_handles,
             FrameLayout {
-                format: (self.fourcc, self.get_modifier()),
+                format: (self.fourcc, self.modifier()),
                 size: self.resolution(),
                 planes: planes,
             },
@@ -341,6 +335,11 @@ impl VideoFrame for GbmVideoFrame {
         self.fourcc.clone()
     }
 
+    fn modifier(&self) -> u64 {
+        // SAFETY: This assumes self.bo[0] contains a valid GBM buffer object.
+        unsafe { gbm_bo_get_modifier(self.bo[0]) }
+    }
+
     fn resolution(&self) -> Resolution {
         self.resolution.clone()
     }
@@ -426,12 +425,13 @@ impl VideoFrame for GbmVideoFrame {
         // TODO: Add more supported formats
         let rt_format = match self.decoded_format().unwrap() {
             DecodedFormat::I420 | DecodedFormat::NV12 => libva::VA_RT_FORMAT_YUV420,
+            DecodedFormat::P010 => libva::VA_RT_FORMAT_YUV420_10,
             _ => return Err("Format unsupported for VA-API export".to_string()),
         };
 
         let export_descriptor = vec![GbmExternalBufferDescriptor {
             fourcc: self.fourcc.clone(),
-            modifier: self.get_modifier(),
+            modifier: self.modifier(),
             resolution: self.resolution(),
             pitches: self.get_plane_pitch(),
             offsets: self.get_plane_offset(),
@@ -602,10 +602,10 @@ impl GbmDevice {
                 let bo = unsafe {
                     gbm_bo_create(
                         self.device,
-                        (align_up(
+                        ((align_up(
                             coded_resolution.width as usize,
                             horizontal_subsampling[plane_idx],
-                        ) / horizontal_subsampling[plane_idx]
+                        ) / horizontal_subsampling[plane_idx]) as f32
                             * bytes_per_element[plane_idx]) as u32,
                         (align_up(
                             coded_resolution.height as usize,
@@ -694,8 +694,8 @@ impl GbmDevice {
                 let bo = import_bo_from_dmabuf_fd(
                     self.device,
                     native_handle[plane_idx].0.as_fd(),
-                    (align_up(resolution.width as usize, horizontal_subsampling[plane_idx])
-                        / horizontal_subsampling[plane_idx]
+                    ((align_up(resolution.width as usize, horizontal_subsampling[plane_idx])
+                        / horizontal_subsampling[plane_idx]) as f32
                         * bytes_per_element[plane_idx]) as u32,
                     (align_up(resolution.height as usize, vertical_subsampling[plane_idx])
                         / vertical_subsampling[plane_idx]) as u32,
