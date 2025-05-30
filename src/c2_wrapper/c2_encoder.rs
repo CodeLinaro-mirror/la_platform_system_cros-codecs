@@ -513,12 +513,20 @@ where
 
                 self.poll_complete_frames();
 
-                // Return a C2Work item for explicit drain requests.
-                if is_empty_job && drain != DrainMode::NoDrain && drain != DrainMode::SyntheticDrain
-                {
-                    // Note that drains flush all pending frames, so there should be nothing in the
-                    // queue after the poll_complete_frames() call during a drain. Thus, the timestamp
-                    // is correct without any additional logic.
+                if is_empty_job && drain != DrainMode::SyntheticDrain {
+                    // A non-drain()/flush() empty job can correspond to either an explicit drain
+                    // request (as part of a regular C2Work) or a request for CSD. In the former
+                    // case, there should be nothing left in the queue after the
+                    // poll_complete_frames() call above, so we can call work_done_cb now. In the
+                    // latter case, we know that we'll send the CSD together with the first
+                    // completed non-empty job later, so we can also call work_done_cb now.
+                    //
+                    // TODO(b/389993558): The way we handle CSD requests here seems to be enough for
+                    // VTS tests. However, it seems there may be apps that expect to get the CSD
+                    // without queuing any input [1]. Therefore, we may need more robust logic for
+                    // this case.
+                    //
+                    // [1] https://cs.android.com/android/platform/superproject/main/+/main:frameworks/av/media/codec2/sfplugin/CCodecBufferChannel.cpp;l=2231-2232;drc=cac286e1c280788b5ef1b7c811d8ef4973f4e1c4
                     (*self.work_done_cb.lock().unwrap())(C2EncodeJob {
                         timestamp: timestamp,
                         drain: drain,
