@@ -217,6 +217,7 @@ where
                 Ok(Some(coded)) => {
                     let mut job = self.in_flight_queue.pop_front().unwrap();
                     job.output = coded.bitstream;
+                    job.is_sync_frame = coded.is_sync_frame;
                     // Only output the CSD if it hasn't been output before.
                     if !self.csd_has_been_output {
                         job.csd = match get_csd(self.encoded_format, &job.output) {

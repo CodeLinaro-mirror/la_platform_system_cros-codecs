@@ -194,6 +194,7 @@ where
         input: Some(new_frame),
         output: vec![],
         csd: vec![],
+        is_sync_frame: false,
         timestamp: *timestamp,
         bitrate,
         framerate: Arc::new(AtomicU32::new(framerate)),
