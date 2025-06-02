@@ -16,7 +16,11 @@ mod tests {
             .expect("No test vectors found for group1 in profile_0")
             .get("buf")
             .expect("No test vectors found for buf in profile_0/group1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group1_buf",
+        );
     }
 
     #[test]
@@ -29,7 +33,11 @@ mod tests {
             .expect("No test vectors found for group1 in profile_0")
             .get("frm_resize")
             .expect("No test vectors found for frm_resize in profile_0/group1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group1_frm_resize",
+        );
     }
 
     #[test]
@@ -41,7 +49,11 @@ mod tests {
             .expect("No test vectors found for group1 in profile_0")
             .get("gf_dist")
             .expect("No test vectors found for gf_dist in profile_0/group1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group1_gf_dist",
+        );
     }
 
     #[test]
@@ -53,7 +65,11 @@ mod tests {
             .expect("No test vectors found for group1 in profile_0")
             .get("odd_size")
             .expect("No test vectors found for odd_size in profile_0/group1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group1_odd_size",
+        );
     }
 
     #[test]
@@ -65,7 +81,11 @@ mod tests {
             .expect("No test vectors found for group1 in profile_0")
             .get("sub8x8")
             .expect("No test vectors found for sub8x8 in profile_0/group1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group1_sub8x8",
+        );
     }
 
     #[test]
@@ -78,7 +98,11 @@ mod tests {
             .expect("No test vectors found for group1 in profile_0")
             .get("sub8x8_sf")
             .expect("No test vectors found for sub8x8_sf in profile_0/group1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group1_sub8x8_sf",
+        );
     }
 
     #[test]
@@ -90,7 +114,11 @@ mod tests {
             .expect("No test vectors found for group2 in profile_0")
             .get("buf")
             .expect("No test vectors found for buf in profile_0/group2");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group2_buf",
+        );
     }
 
     #[test]
@@ -103,7 +131,11 @@ mod tests {
             .expect("No test vectors found for group2 in profile_0")
             .get("frm_resize")
             .expect("No test vectors found for frm_resize in profile_0/group2");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group2_frm_resize",
+        );
     }
 
     #[test]
@@ -115,7 +147,11 @@ mod tests {
             .expect("No test vectors found for group2 in profile_0")
             .get("gf_dist")
             .expect("No test vectors found for gf_dist in profile_0/group2");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group2_gf_dist",
+        );
     }
 
     #[test]
@@ -127,7 +163,11 @@ mod tests {
             .expect("No test vectors found for group2 in profile_0")
             .get("odd_size")
             .expect("No test vectors found for odd_size in profile_0/group2");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group2_odd_size",
+        );
     }
 
     #[test]
@@ -139,7 +179,11 @@ mod tests {
             .expect("No test vectors found for group2 in profile_0")
             .get("sub8x8")
             .expect("No test vectors found for sub8x8 in profile_0/group2");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group2_sub8x8",
+        );
     }
 
     #[test]
@@ -152,7 +196,11 @@ mod tests {
             .expect("No test vectors found for group2 in profile_0")
             .get("sub8x8_sf")
             .expect("No test vectors found for sub8x8_sf in profile_0/group2");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group2_sub8x8_sf",
+        );
     }
 
     #[test]
@@ -164,7 +212,11 @@ mod tests {
             .expect("No test vectors found for group3 in profile_0")
             .get("buf")
             .expect("No test vectors found for buf in profile_0/group3");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group3_buf",
+        );
     }
 
     #[test]
@@ -177,7 +229,11 @@ mod tests {
             .expect("No test vectors found for group3 in profile_0")
             .get("frm_resize")
             .expect("No test vectors found for frm_resize in profile_0/group3");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group3_frm_resize",
+        );
     }
 
     #[test]
@@ -189,7 +245,11 @@ mod tests {
             .expect("No test vectors found for group3 in profile_0")
             .get("gf_dist")
             .expect("No test vectors found for gf_dist in profile_0/group3");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group3_gf_dist",
+        );
     }
 
     #[test]
@@ -201,7 +261,11 @@ mod tests {
             .expect("No test vectors found for group3 in profile_0")
             .get("odd_size")
             .expect("No test vectors found for odd_size in profile_0/group3");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group3_odd_size",
+        );
     }
 
     #[test]
@@ -213,7 +277,11 @@ mod tests {
             .expect("No test vectors found for group3 in profile_0")
             .get("sub8x8")
             .expect("No test vectors found for sub8x8 in profile_0/group3");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group3_sub8x8",
+        );
     }
 
     #[test]
@@ -226,7 +294,11 @@ mod tests {
             .expect("No test vectors found for group3 in profile_0")
             .get("sub8x8_sf")
             .expect("No test vectors found for sub8x8_sf in profile_0/group3");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group3_sub8x8_sf",
+        );
     }
 
     #[test]
@@ -238,7 +310,11 @@ mod tests {
             .expect("No test vectors found for group4 in profile_0")
             .get("buf")
             .expect("No test vectors found for buf in profile_0/group4");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group4_buf",
+        );
     }
 
     #[test]
@@ -251,7 +327,11 @@ mod tests {
             .expect("No test vectors found for group4 in profile_0")
             .get("frm_resize")
             .expect("No test vectors found for frm_resize in profile_0/group4");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group4_frm_resize",
+        );
     }
 
     #[test]
@@ -263,7 +343,11 @@ mod tests {
             .expect("No test vectors found for group4 in profile_0")
             .get("gf_dist")
             .expect("No test vectors found for gf_dist in profile_0/group4");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group4_gf_dist",
+        );
     }
 
     #[test]
@@ -275,7 +359,11 @@ mod tests {
             .expect("No test vectors found for group4 in profile_0")
             .get("odd_size")
             .expect("No test vectors found for odd_size in profile_0/group4");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group4_odd_size",
+        );
     }
 
     #[test]
@@ -287,7 +375,11 @@ mod tests {
             .expect("No test vectors found for group4 in profile_0")
             .get("sub8x8")
             .expect("No test vectors found for sub8x8 in profile_0/group4");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group4_sub8x8",
+        );
     }
 
     #[test]
@@ -300,7 +392,11 @@ mod tests {
             .expect("No test vectors found for group4 in profile_0")
             .get("sub8x8_sf")
             .expect("No test vectors found for sub8x8_sf in profile_0/group4");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_group4_sub8x8_sf",
+        );
     }
 
     #[test]
@@ -313,7 +409,11 @@ mod tests {
             .expect("No test vectors found for level5_0 in profile_0")
             .get("buf")
             .expect("No test vectors found for buf in profile_0/level5_0");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_0_buf",
+        );
     }
 
     #[test]
@@ -326,7 +426,11 @@ mod tests {
             .expect("No test vectors found for level5_0 in profile_0")
             .get("frm_resize")
             .expect("No test vectors found for frm_resize in profile_0/level5_0");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_0_frm_resize",
+        );
     }
 
     #[test]
@@ -339,7 +443,11 @@ mod tests {
             .expect("No test vectors found for level5_0 in profile_0")
             .get("gf_dist")
             .expect("No test vectors found for gf_dist in profile_0/level5_0");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_0_gf_dist",
+        );
     }
 
     #[test]
@@ -352,7 +460,11 @@ mod tests {
             .expect("No test vectors found for level5_0 in profile_0")
             .get("odd_size")
             .expect("No test vectors found for odd_size in profile_0/level5_0");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_0_odd_size",
+        );
     }
 
     #[test]
@@ -364,7 +476,11 @@ mod tests {
             .expect("No test vectors found for level5_0 in profile_0")
             .get("sub8x8")
             .expect("No test vectors found for sub8x8 in profile_0/level5_0");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_0_sub8x8",
+        );
     }
 
     #[test]
@@ -377,7 +493,11 @@ mod tests {
             .expect("No test vectors found for level5_0 in profile_0")
             .get("sub8x8_sf")
             .expect("No test vectors found for sub8x8_sf in profile_0/level5_0");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_0_sub8x8_sf",
+        );
     }
 
     #[test]
@@ -390,7 +510,11 @@ mod tests {
             .expect("No test vectors found for level5_1 in profile_0")
             .get("buf")
             .expect("No test vectors found for buf in profile_0/level5_1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_1_buf",
+        );
     }
 
     #[test]
@@ -403,7 +527,11 @@ mod tests {
             .expect("No test vectors found for level5_1 in profile_0")
             .get("frm_resize")
             .expect("No test vectors found for frm_resize in profile_0/level5_1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_1_frm_resize",
+        );
     }
 
     #[test]
@@ -416,7 +544,11 @@ mod tests {
             .expect("No test vectors found for level5_1 in profile_0")
             .get("gf_dist")
             .expect("No test vectors found for gf_dist in profile_0/level5_1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_1_gf_dist",
+        );
     }
 
     #[test]
@@ -429,7 +561,11 @@ mod tests {
             .expect("No test vectors found for level5_1 in profile_0")
             .get("odd_size")
             .expect("No test vectors found for odd_size in profile_0/level5_1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_1_odd_size",
+        );
     }
 
     #[test]
@@ -441,7 +577,11 @@ mod tests {
             .expect("No test vectors found for level5_1 in profile_0")
             .get("sub8x8")
             .expect("No test vectors found for sub8x8 in profile_0/level5_1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_1_sub8x8",
+        );
     }
 
     #[test]
@@ -454,7 +594,11 @@ mod tests {
             .expect("No test vectors found for level5_1 in profile_0")
             .get("sub8x8_sf")
             .expect("No test vectors found for sub8x8_sf in profile_0/level5_1");
-        run_ccdec_test_by_codec_group(filenames, "vp9");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp9",
+            "ccdec_vp9_test:ccdec_vp9_test#tests::profile_0_level5_1_sub8x8_sf",
+        );
     }
 
     // TODO(400788075): Add tests with files from bugs

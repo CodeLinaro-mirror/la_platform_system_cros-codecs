@@ -16,7 +16,12 @@ mod tests {
             30,                                                     // fps
             500,                                                    // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_vp9_test:ccenc_vp9_test#tests::vp9_180",
+        );
     }
     #[test]
     fn vp9_360() {
@@ -27,7 +32,12 @@ mod tests {
             30,                                                     // fps
             500,                                                    // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_vp9_test:ccenc_vp9_test#tests::vp9_360",
+        );
     }
     #[test]
     fn vp9_720() {
@@ -38,7 +48,12 @@ mod tests {
             30,                                                      // fps
             500,                                                     // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_vp9_test:ccenc_vp9_test#tests::vp9_720",
+        );
     }
     #[test]
     fn vp9_180_meet() {
@@ -49,7 +64,12 @@ mod tests {
             50,                                                         // fps
             846,                                                        // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_vp9_test:ccenc_vp9_test#tests::vp9_180_meet",
+        );
     }
     #[test]
     fn vp9_360_meet() {
@@ -60,7 +80,12 @@ mod tests {
             50,                                                         // fps
             846,                                                        // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_vp9_test:ccenc_vp9_test#tests::vp9_360_meet",
+        );
     }
     #[test]
     fn vp9_720_meet() {
@@ -71,6 +96,11 @@ mod tests {
             50,                                                          // fps
             846,                                                         // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_vp9_test:ccenc_vp9_test#tests::vp9_720_meet",
+        );
     }
 }

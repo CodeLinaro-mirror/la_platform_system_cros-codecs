@@ -12,7 +12,11 @@ mod tests {
         let filenames = VP8_FILENAMES
             .get("inter_multi_coeff")
             .expect("No test vectors found for inter_multi_coeff group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::inter_multi_coeff",
+        );
     }
 
     #[test]
@@ -20,13 +24,21 @@ mod tests {
         let filenames = VP8_FILENAMES
             .get("inter_segment")
             .expect("No test vectors found for inter_segment group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::inter_segment",
+        );
     }
 
     #[test]
     fn inter() {
         let filenames = VP8_FILENAMES.get("inter").expect("No test vectors found for inter group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::inter",
+        );
     }
 
     #[test]
@@ -34,7 +46,11 @@ mod tests {
         let filenames = VP8_FILENAMES
             .get("intra_multi_coeff")
             .expect("No test vectors found for intra_multi_coeff group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::intra_multi_coeff",
+        );
     }
 
     #[test]
@@ -42,13 +58,21 @@ mod tests {
         let filenames = VP8_FILENAMES
             .get("intra_segment")
             .expect("No test vectors found for intra_segment group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::intra_segment",
+        );
     }
 
     #[test]
     fn intra() {
         let filenames = VP8_FILENAMES.get("intra").expect("No test vectors found for intra group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::intra",
+        );
     }
 
     #[test]
@@ -56,6 +80,10 @@ mod tests {
         let filenames = VP8_FILENAMES
             .get("comprehensive")
             .expect("No test vectors found for comprehensive group");
-        run_ccdec_test_by_codec_group(filenames, "vp8");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "vp8",
+            "ccdec_vp8_test:ccdec_vp8_test#tests::comprehensive",
+        );
     }
 }

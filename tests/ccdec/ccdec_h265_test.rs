@@ -13,28 +13,44 @@ mod tests {
     fn main_part_1() {
         let filenames =
             H265_FILENAMES.get("main_part_1").expect("No test vectors found for main_part_1 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::main_part_1",
+        );
     }
 
     #[test]
     fn main_part_2() {
         let filenames =
             H265_FILENAMES.get("main_part_2").expect("No test vectors found for main_part_2 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::main_part_2",
+        );
     }
 
     #[test]
     fn main_part_3() {
         let filenames =
             H265_FILENAMES.get("main_part_3").expect("No test vectors found for main_part_3 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::main_part_3",
+        );
     }
 
     #[test]
     fn main_part_4() {
         let filenames =
             H265_FILENAMES.get("main_part_4").expect("No test vectors found for main_part_4 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::main_part_4",
+        );
     }
 
     #[test]
@@ -42,7 +58,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("239819547")
             .expect("No test vectors found for 239819547 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_239819547",
+        );
     }
 
     #[test]
@@ -50,7 +70,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("239927523")
             .expect("No test vectors found for 239927523 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_239927523",
+        );
     }
 
     #[test]
@@ -58,7 +82,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("239936640")
             .expect("No test vectors found for 239936640 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_239936640",
+        );
     }
 
     #[test]
@@ -66,7 +94,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("241775056")
             .expect("No test vectors found for 241775056 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_241775056",
+        );
     }
 
     #[test]
@@ -74,7 +106,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("241731431")
             .expect("No test vectors found for 241731431 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_241731431",
+        );
     }
 
     #[test]
@@ -82,7 +118,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("241733687")
             .expect("No test vectors found for 241733687 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_241733687",
+        );
     }
 
     #[test]
@@ -90,7 +130,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("241727534")
             .expect("No test vectors found for 241727534 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_241727534",
+        );
     }
 
     #[test]
@@ -98,7 +142,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("241731425")
             .expect("No test vectors found for 241731425 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_241731425",
+        );
     }
 
     #[test]
@@ -106,7 +154,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("241772308")
             .expect("No test vectors found for 241772308 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_241772308",
+        );
     }
 
     #[test]
@@ -114,7 +166,11 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("242708185")
             .expect("No test vectors found for 242708185 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_242708185",
+        );
     }
 
     #[test]
@@ -122,6 +178,10 @@ mod tests {
         let filenames = H265_FILES_FROM_BUGS
             .get("251179086")
             .expect("No test vectors found for 251179086 group");
-        run_ccdec_test_by_codec_group(filenames, "h265");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::bugs_251179086",
+        );
     }
 }

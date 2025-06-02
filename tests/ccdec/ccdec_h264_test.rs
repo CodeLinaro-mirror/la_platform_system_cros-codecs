@@ -12,13 +12,21 @@ mod tests {
     fn baseline() {
         let filenames =
             H264_FILENAMES.get("baseline").expect("No test vectors found for baseline group");
-        run_ccdec_test_by_codec_group(filenames, "h264");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h264",
+            "ccdec_h264_test:ccdec_h264_test#tests::baseline",
+        );
     }
 
     #[test]
     fn main() {
         let filenames = H264_FILENAMES.get("main").expect("No test vectors found for main group");
-        run_ccdec_test_by_codec_group(filenames, "h264");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h264",
+            "ccdec_h264_test:ccdec_h264_test#tests::main",
+        );
     }
 
     #[test]
@@ -26,12 +34,20 @@ mod tests {
         let filenames = H264_FILENAMES
             .get("first_mb_in_slice")
             .expect("No test vectors found for first_mb_in_slice group");
-        run_ccdec_test_by_codec_group(filenames, "h264");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h264",
+            "ccdec_h264_test:ccdec_h264_test#tests::first_mb_in_slice",
+        );
     }
 
     #[test]
     fn high() {
         let filenames = H264_FILENAMES.get("high").expect("No test vectors found for high group");
-        run_ccdec_test_by_codec_group(filenames, "h264");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h264",
+            "ccdec_h264_test:ccdec_h264_test#tests::high",
+        );
     }
 }

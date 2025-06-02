@@ -17,7 +17,12 @@ mod tests {
             30,                                                     // fps
             500,                                                    // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_h264_test:ccenc_h264_test#tests::h264_180",
+        );
     }
     #[test]
     fn h264_360() {
@@ -28,7 +33,12 @@ mod tests {
             30,                                                     // fps
             500,                                                    // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_h264_test:ccenc_h264_test#tests::h264_360",
+        );
     }
     #[test]
     fn h264_720() {
@@ -39,7 +49,12 @@ mod tests {
             30,                                                      // fps
             500,                                                     // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_h264_test:ccenc_h264_test#tests::h264_720",
+        );
     }
     #[test]
     fn h264_180_meet() {
@@ -50,7 +65,12 @@ mod tests {
             50,                                                         // fps
             846,                                                        // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_h264_test:ccenc_h264_test#tests::h264_180_meet",
+        );
     }
     #[test]
     fn h264_360_meet() {
@@ -61,7 +81,12 @@ mod tests {
             50,                                                         // fps
             846,                                                        // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_h264_test:ccenc_h264_test#tests::h264_360_meet",
+        );
     }
     #[test]
     fn h264_720_meet() {
@@ -72,6 +97,11 @@ mod tests {
             50,                                                          // fps
             846,                                                         // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_h264_test:ccenc_h264_test#tests::h264_720_meet",
+        );
     }
 }
