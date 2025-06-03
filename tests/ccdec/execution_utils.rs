@@ -54,7 +54,8 @@ fn execute(test_binary_path: &PathBuf, args: &[&str]) -> Result<ExitStatus, Stri
 }
 
 /// Runs cros-codecs integration test for a single file.
-pub fn cros_codecs_decode(test_file: &str, input_format: &str) {
+pub fn cros_codecs_decode(test_file: &str, input_format: &str, test_method: &str) {
+    log::info!("Started test {}.", test_method);
     let test_binary_path = get_ccdec_path();
     let test_file_path = Path::new(&test_file);
     assert!(test_file_path.exists(), "{:?} is not a valid path", test_file_path);
@@ -76,9 +77,9 @@ pub fn cros_codecs_decode(test_file: &str, input_format: &str) {
 }
 
 /// Run cros-codecs integration test for a group of test files by codec.
-pub fn run_ccdec_test_by_codec_group(test_files: &[&str], input_format: &str) {
+pub fn run_ccdec_test_by_codec_group(test_files: &[&str], input_format: &str, test_method: &str) {
     for file in test_files {
         let full_path = format!("{}{}", TEST_DATA_PREFIX, file);
-        cros_codecs_decode(&full_path, input_format);
+        cros_codecs_decode(&full_path, input_format, test_method);
     }
 }

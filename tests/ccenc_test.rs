@@ -18,7 +18,12 @@ mod tests {
             30,                                   // fps
             30,                                   // num_frames
         );
-        cros_codecs_encode(&webm_file, "vp9", Decoder::Libvpx);
+        cros_codecs_encode(
+            &webm_file,
+            "vp9",
+            Decoder::Libvpx,
+            "ccenc_test:ccenc_test#tests::vp9_encode",
+        );
     }
 
     #[test]
@@ -30,6 +35,11 @@ mod tests {
             30,                                   // fps
             30,                                   // num_frames
         );
-        cros_codecs_encode(&webm_file, "h264", Decoder::Libavc);
+        cros_codecs_encode(
+            &webm_file,
+            "h264",
+            Decoder::Libavc,
+            "ccenc_test:ccenc_test#tests::h264_encode",
+        );
     }
 }
