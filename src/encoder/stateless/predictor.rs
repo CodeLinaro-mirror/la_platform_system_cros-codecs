@@ -104,14 +104,17 @@ where
         while let Some((input, meta)) = self.queue.pop_front() {
             self.pop_tunings()?;
 
-            if self.counter == 0 || meta.force_keyframe {
-                log::trace!("Requesting keyframe/IDR for timestamp={}", meta.timestamp);
+            if meta.force_sync_frame {
+                self.counter = 0;
+            }
+
+            if self.counter == 0 {
+                log::trace!("Requesting IDR for timestamp={}", meta.timestamp);
                 // If first frame in the sequence or forced IDR then clear references and create
                 // keyframe request.
-                // TODO: Maybe don't clear references on just keyframe (!= IDR)
                 self.references.clear();
 
-                let request = self.request_keyframe(input, meta, self.counter == 0)?;
+                let request = self.request_keyframe(input, meta, /*idr=*/ true)?;
 
                 requests.push(request);
                 self.counter = self.counter.wrapping_add(1) % (self.limit as usize);

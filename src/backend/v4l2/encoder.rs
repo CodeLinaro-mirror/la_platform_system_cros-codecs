@@ -826,10 +826,13 @@ where
 
         let index = buffer.index();
 
-        if request.meta.force_keyframe {
+        if request.meta.force_sync_frame {
+            // Note: we're essentially hoping that `V4L2_CID_MPEG_VIDEO_FORCE_KEY_FRAME` does in
+            // fact produce a sync frame and not just any key frame (e.g., a non-IDR I-frame in the
+            // H.264 case).
             let mut force = SafeExtControl::<VideoForceKeyFrame>::from_value(1);
             ioctl::s_ext_ctrls(&self.device, ioctl::CtrlWhich::Current, &mut force).map_err(
-                |error| ControlError { which: "force keyframe", error: error.error.into() },
+                |error| ControlError { which: "force sync frame", error: error.error.into() },
             )?;
         }
 
@@ -1221,7 +1224,7 @@ pub(crate) mod tests {
             let meta = FrameMetadata {
                 timestamp: self.counter,
                 layout: self.frame_layout.clone(),
-                force_keyframe: false,
+                force_sync_frame: false,
             };
 
             let handle = TestMmapFrame { meta: meta.clone(), frame_count: self.max_count };
@@ -1330,7 +1333,7 @@ pub(crate) mod tests {
             let meta = FrameMetadata {
                 timestamp: self.counter,
                 layout: layout.clone(),
-                force_keyframe: false,
+                force_sync_frame: false,
             };
 
             let frame = DmabufFrame { fds, layout };
