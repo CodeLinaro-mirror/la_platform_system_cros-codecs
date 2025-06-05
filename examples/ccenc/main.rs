@@ -307,6 +307,7 @@ fn main() {
         C2V4L2EncoderOptions {
             output_fourcc,
             visible_resolution: Resolution { width: args.width, height: args.height },
+            sync_frame_period_in_num_frames: args.sync_frame_period,
         },
     );
     #[cfg(feature = "vaapi")]
@@ -320,6 +321,7 @@ fn main() {
         C2VaapiEncoderOptions {
             low_power: args.low_power,
             visible_resolution: Resolution { width: args.width, height: args.height },
+            sync_frame_period_in_num_frames: args.sync_frame_period,
         },
     );
 

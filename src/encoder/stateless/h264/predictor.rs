@@ -84,11 +84,20 @@ impl<Picture, Reference> LowDelayH264<Picture, Reference> {
             _ => sps.chroma_format_idc(1),
         };
 
+        // The range of log2_max_frame_num_minus4 is [0, 12] (section 7.4.2.1.1). This implies that
+        // MaxFrameNum = 2 ^ (log2_max_frame_num_minus4 + 4) must be in [16, 65536].
+        let max_frame_num = (self.limit as u32).clamp(16, 65536);
+
+        // The range of log2_max_pic_order_cnt_lsb_minus4 is [0, 12] (section 7.4.2.1.1). This
+        // implies that MaxPicOrderCntLsb = 2 ^ (log2_max_pic_order_cnt_lsb_minus4 + 4) must be in
+        // [16, 65536].
+        let max_pic_order_cnt_lsb = ((self.limit as u32) * 2).clamp(16, 65536);
+
         let sps = sps
             .level_idc(config.level)
-            .max_frame_num(self.limit as u32)
+            .max_frame_num(max_frame_num)
             .pic_order_cnt_type(0)
-            .max_pic_order_cnt_lsb(self.limit as u32 * 2)
+            .max_pic_order_cnt_lsb(max_pic_order_cnt_lsb)
             .max_num_ref_frames(1)
             .frame_mbs_only_flag(true)
             // H264 spec Table A-4

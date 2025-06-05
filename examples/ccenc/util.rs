@@ -73,6 +73,11 @@ pub struct Args {
     #[argh(option, default = "30")]
     pub framerate: u32,
 
+    /// how often to produce sync frames (IDR frames in H.264, key frames in VP8/VP9/AV1) in number
+    /// of frames
+    #[argh(option, default = "30")]
+    pub sync_frame_period: u16,
+
     /// bitrate
     #[argh(option, default = "200000")]
     pub bitrate: u64,
