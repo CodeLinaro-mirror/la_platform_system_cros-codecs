@@ -44,9 +44,6 @@ impl C2EncoderBackend for C2VaapiEncoder {
     type EncoderOptions = C2VaapiEncoderOptions;
 
     fn new(options: C2VaapiEncoderOptions) -> Result<Self, String> {
-        const VAAPI_WIDTH_ALIGN: u32 = 16;
-        const VAAPI_HEIGHT_ALIGN: u32 = 16;
-
         if options.sync_frame_period_in_num_frames == 0 {
             return Err("The sync frame period must be greater than 0".to_string());
         }
@@ -58,12 +55,7 @@ impl C2EncoderBackend for C2VaapiEncoder {
             low_power: options.low_power,
             visible_resolution: options.visible_resolution.clone(),
             sync_frame_period_in_num_frames: options.sync_frame_period_in_num_frames,
-            // TODO: This really shouldn't be necessary, but for some reason minigbm gets the
-            // vertical alignment wrong when we omit it :(
-            coded_resolution: Resolution {
-                width: align_up(options.visible_resolution.width, VAAPI_WIDTH_ALIGN),
-                height: align_up(options.visible_resolution.height, VAAPI_HEIGHT_ALIGN),
-            },
+            coded_resolution: options.visible_resolution.clone(),
         })
     }
 
