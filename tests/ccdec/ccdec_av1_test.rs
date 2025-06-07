@@ -12,41 +12,65 @@ mod tests {
     #[test]
     fn av1_8bit() {
         let filenames = AV1_FILES.get("8bit").expect("No test vectors found for 8bit group");
-        run_ccdec_test_by_codec_group(filenames, "av1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "av1",
+            "ccdec_av1_test:ccdec_av1_test#tests::av1_8bit",
+        );
     }
 
     #[test]
     fn aom_8bit_quantizer() {
         let filenames =
             AV1_AOM_8BIT_FILES.get("quantizer").expect("No test vectors found for quantizer group");
-        run_ccdec_test_by_codec_group(filenames, "av1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "av1",
+            "ccdec_av1_test:ccdec_av1_test#tests::aom_8bit_quantizer",
+        );
     }
 
     #[test]
     fn aom_8bit_size() {
         let filenames =
             AV1_AOM_8BIT_FILES.get("size").expect("No test vectors found for size group");
-        run_ccdec_test_by_codec_group(filenames, "av1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "av1",
+            "ccdec_av1_test:ccdec_av1_test#tests::aom_8bit_size",
+        );
     }
 
     #[test]
     fn aom_8bit_allintra() {
         let filenames =
             AV1_AOM_8BIT_FILES.get("allintra").expect("No test vectors found for allintra group");
-        run_ccdec_test_by_codec_group(filenames, "av1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "av1",
+            "ccdec_av1_test:ccdec_av1_test#tests::aom_8bit_allintra",
+        );
     }
 
     #[test]
     fn aom_8bit_cdfupdate() {
         let filenames =
             AV1_AOM_8BIT_FILES.get("cdfupdate").expect("No test vectors found for cdfupdate group");
-        run_ccdec_test_by_codec_group(filenames, "av1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "av1",
+            "ccdec_av1_test:ccdec_av1_test#tests::aom_8bit_cdfupdate",
+        );
     }
 
     #[test]
     fn aom_8bit_motionvec() {
         let filenames =
             AV1_AOM_8BIT_FILES.get("motionvec").expect("No test vectors found for motionvec group");
-        run_ccdec_test_by_codec_group(filenames, "av1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "av1",
+            "ccdec_av1_test:ccdec_av1_test#tests::aom_8bit_motionvec",
+        );
     }
 }

@@ -154,7 +154,13 @@ pub fn execute(
 }
 
 /// Runs cros-codecs integration test for a WebM file.
-pub fn cros_codecs_encode(webm_file: &WebMFile, output_format: &str, decoder: Decoder) {
+pub fn cros_codecs_encode(
+    webm_file: &WebMFile,
+    output_format: &str,
+    decoder: Decoder,
+    test_method: &str,
+) {
+    log::info!("Started test {}.", test_method);
     let test_binary_path = get_ccenc_path();
     assert!(webm_file.path.exists(), "{:?} is not a valid path", webm_file.path);
 
