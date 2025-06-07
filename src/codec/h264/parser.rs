@@ -1015,6 +1015,16 @@ impl SpsBuilder {
         self
     }
 
+    pub fn constraint_set0_flag(mut self, value: bool) -> Self {
+        self.0.constraint_set0_flag = value;
+        self
+    }
+
+    pub fn constraint_set1_flag(mut self, value: bool) -> Self {
+        self.0.constraint_set1_flag = value;
+        self
+    }
+
     pub fn level_idc(mut self, value: Level) -> Self {
         self.0.level_idc = value;
         self

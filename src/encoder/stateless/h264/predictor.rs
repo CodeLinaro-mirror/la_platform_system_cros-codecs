@@ -76,6 +76,14 @@ impl<Picture, Reference> LowDelayH264<Picture, Reference> {
 
         let mut sps = SpsBuilder::new().seq_parameter_set_id(0).profile_idc(config.profile);
 
+        if matches!(config.profile, Profile::Baseline) {
+            // Mark as constrained baseline profile.
+            //
+            // TODO(b/389993558): Perhaps this should be limited to VA-API where
+            // VAProfileH264Baseline is deprecated.
+            sps = sps.constraint_set0_flag(true).constraint_set1_flag(true);
+        }
+
         // H.264 Table 6-1
         sps = match config.profile {
             // 4:2:2 subsampling
