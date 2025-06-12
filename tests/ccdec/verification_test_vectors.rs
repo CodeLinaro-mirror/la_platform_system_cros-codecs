@@ -639,13 +639,10 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
     let mut h265_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
     // "Main" vectors are split into sub groups to be able to run with smaller timeouts.
     h265_files.insert(
-        "main_part_1",
+        "main_part_1_1",
         vec![
             "test_vectors/h265/main/AMP_A_Samsung_7.hevc",
             "test_vectors/h265/main/AMP_B_Samsung_7.hevc",
-            "test_vectors/h265/main/AMP_D_Hisilicon.hevc",
-            "test_vectors/h265/main/AMP_E_Hisilicon.hevc",
-            "test_vectors/h265/main/AMP_F_Hisilicon_3.hevc",
             "test_vectors/h265/main/AMVP_A_MTK_4.hevc",
             "test_vectors/h265/main/AMVP_B_MTK_4.hevc",
             "test_vectors/h265/main/AMVP_C_Samsung_7.hevc",
@@ -669,21 +666,34 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/DBLK_G_VIXS_2.hevc",
         ],
     );
+    h265_files.insert("main_part_1_2", vec!["test_vectors/h265/main/AMP_D_Hisilicon.hevc"]);
+    h265_files.insert("main_part_1_3", vec!["test_vectors/h265/main/AMP_E_Hisilicon.hevc"]);
+    h265_files.insert("main_part_1_4", vec!["test_vectors/h265/main/AMP_F_Hisilicon_3.hevc"]);
     h265_files.insert(
-        "main_part_2",
+        "main_part_2_1",
         vec![
             "test_vectors/h265/main/DELTAQP_B_SONY_3.hevc",
             "test_vectors/h265/main/DELTAQP_C_SONY_3.hevc",
             "test_vectors/h265/main/DSLICE_A_HHI_5.hevc",
             "test_vectors/h265/main/DSLICE_B_HHI_5.hevc",
             "test_vectors/h265/main/DSLICE_C_HHI_5.hevc",
+            "test_vectors/h265/main/INITQP_A_Sony_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2_2",
+        vec![
             "test_vectors/h265/main/ENTP_A_Qualcomm_1.hevc",
             "test_vectors/h265/main/ENTP_B_Qualcomm_1.hevc",
             "test_vectors/h265/main/ENTP_C_Qualcomm_1.hevc",
             "test_vectors/h265/main/EXT_A_ericsson_4.hevc",
             "test_vectors/h265/main/FILLER_A_Sony_1.hevc",
             "test_vectors/h265/main/HRD_A_Fujitsu_3.hevc",
-            "test_vectors/h265/main/INITQP_A_Sony_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2_3",
+        vec![
             "test_vectors/h265/main/ipcm_A_NEC_3.hevc",
             "test_vectors/h265/main/ipcm_B_NEC_3.hevc",
             "test_vectors/h265/main/ipcm_C_NEC_3.hevc",
@@ -694,6 +704,11 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/LS_A_Orange_2.hevc",
             "test_vectors/h265/main/LS_B_Orange_4.hevc",
             "test_vectors/h265/main/LTRPSPS_A_Qualcomm_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2_4",
+        vec![
             "test_vectors/h265/main/MAXBINS_A_TI_5.hevc",
             "test_vectors/h265/main/MAXBINS_B_TI_5.hevc",
             "test_vectors/h265/main/MAXBINS_C_TI_5.hevc",
@@ -710,7 +725,7 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h265_files.insert(
-        "main_part_3",
+        "main_part_3_1",
         vec![
             "test_vectors/h265/main/OPFLAG_A_Qualcomm_1.hevc",
             "test_vectors/h265/main/OPFLAG_B_Qualcomm_1.hevc",
@@ -722,10 +737,14 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/PMERGE_E_TI_3.hevc",
             "test_vectors/h265/main/PPS_A_qualcomm_7.hevc",
             "test_vectors/h265/main/PS_B_VIDYO_3.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_3_2",
+        vec![
             "test_vectors/h265/main/RPLM_A_qualcomm_4.hevc",
             "test_vectors/h265/main/RPS_A_docomo_5.hevc",
             "test_vectors/h265/main/RPS_B_qualcomm_5.hevc",
-            "test_vectors/h265/main/RPS_E_qualcomm_5.hevc",
             "test_vectors/h265/main/RPS_F_docomo_2.hevc",
             "test_vectors/h265/main/RQT_A_HHI_4.hevc",
             "test_vectors/h265/main/RQT_B_HHI_4.hevc",
@@ -734,11 +753,15 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/RQT_E_HHI_4.hevc",
             "test_vectors/h265/main/RQT_F_HHI_4.hevc",
             "test_vectors/h265/main/RQT_G_HHI_4.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_3_3",
+        vec![
             "test_vectors/h265/main/SAO_A_MediaTek_4.hevc",
             "test_vectors/h265/main/SAO_B_MediaTek_5.hevc",
             "test_vectors/h265/main/SAO_C_Samsung_5.hevc",
             "test_vectors/h265/main/SAODBLK_A_MainConcept_4.hevc",
-            "test_vectors/h265/main/SAODBLK_B_MainConcept_4.hevc",
             "test_vectors/h265/main/SAO_D_Samsung_5.hevc",
             "test_vectors/h265/main/SAO_E_Canon_4.hevc",
             "test_vectors/h265/main/SAO_F_Canon_3.hevc",
@@ -747,13 +770,25 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h265_files.insert(
-        "main_part_4",
+        "main_part_3_4",
+        vec![
+            "test_vectors/h265/main/RPS_E_qualcomm_5.hevc",
+            "test_vectors/h265/main/SAODBLK_B_MainConcept_4.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4_1",
         vec![
             "test_vectors/h265/main/SDH_A_Orange_4.hevc",
             "test_vectors/h265/main/SLICES_A_Rovi_3.hevc",
             "test_vectors/h265/main/SLPPLP_A_VIDYO_2.hevc",
             "test_vectors/h265/main/STRUCT_A_Samsung_7.hevc",
             "test_vectors/h265/main/STRUCT_B_Samsung_7.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4_2",
+        vec![
             "test_vectors/h265/main/TILES_A_Cisco_2.hevc",
             "test_vectors/h265/main/TMVP_A_MS_3.hevc",
             "test_vectors/h265/main/TSCL_A_VIDYO_5.hevc",
@@ -761,6 +796,11 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/TSKIP_A_MS_3.hevc",
             "test_vectors/h265/main/TUSIZE_A_Samsung_1.hevc",
             "test_vectors/h265/main/VPSID_A_VIDYO_2.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4_3",
+        vec![
             "test_vectors/h265/main/WP_A_Toshiba_3.hevc",
             "test_vectors/h265/main/WP_B_Toshiba_3.hevc",
             "test_vectors/h265/main/WPP_A_ericsson_MAIN_2.hevc",
@@ -771,7 +811,6 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/WPP_F_ericsson_MAIN_2.hevc",
         ],
     );
-    // TODO(b/414855002): Add H.265 test vectors filed from bugs.
     h265_files
 }
 
