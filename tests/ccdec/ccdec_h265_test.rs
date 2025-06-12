@@ -8,6 +8,7 @@ mod tests {
     use cros_codecs_test_common::ccdec::execution_utils::run_ccdec_test_by_codec_group;
     use cros_codecs_test_common::ccdec::verification_test_vectors::H265_FILENAMES;
     use cros_codecs_test_common::ccdec::verification_test_vectors::H265_FILES_FROM_BUGS;
+    use cros_codecs_test_common::ccdec::verification_test_vectors::H265_FILES_KNOWN_FAILURES;
 
     #[test]
     fn main_part_1_1() {
@@ -318,6 +319,30 @@ mod tests {
             filenames,
             "h265",
             "ccdec_h265_test:ccdec_h265_test#tests::bugs_251179086",
+        );
+    }
+
+    #[test]
+    fn confwin_a_sony_1() {
+        let filenames = H265_FILES_KNOWN_FAILURES
+            .get("CONFWIN_A_Sony_1")
+            .expect("No test vectors found for CONFWIN_A_Sony_1");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::confwin_a_sony_1",
+        );
+    }
+
+    #[test]
+    fn rap_b_bossen_2() {
+        let filenames = H265_FILES_KNOWN_FAILURES
+            .get("RAP_B_Bossen_2")
+            .expect("No test vectors found for RAP_B_Bossen_2");
+        run_ccdec_test_by_codec_group(
+            filenames,
+            "h265",
+            "ccdec_h265_test:ccdec_h265_test#tests::rap_b_bossen_2",
         );
     }
 }
