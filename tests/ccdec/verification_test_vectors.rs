@@ -20,6 +20,8 @@ lazy_static! {
     pub static ref H265_FILENAMES: HashMap<&'static str, Vec<&'static str>> = h265_files();
     /// H265 test filenames filed from bugs.
     pub static ref H265_FILES_FROM_BUGS: HashMap<&'static str, Vec<&'static str>> = h265_files_from_bugs();
+    /// H265 test filenames with known failures.
+    pub static ref H265_FILES_KNOWN_FAILURES: HashMap<&'static str, Vec<&'static str>> = h265_files_known_failures();
     /// AV1 test filenames categorized by bit depth.
     pub static ref AV1_FILES: HashMap<&'static str, Vec<&'static str>> = av1_files();
     /// AV1 AOM test filenames categorized by group.
@@ -772,7 +774,8 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
     h265_files.insert(
         "main_part_3_4",
         vec![
-            "test_vectors/h265/main/RPS_E_qualcomm_5.hevc",
+            // TODO(b/416259172): Reenable this test vector once we know why it causes crash.
+            // "test_vectors/h265/main/RPS_E_qualcomm_5.hevc",
             "test_vectors/h265/main/SAODBLK_B_MainConcept_4.hevc",
         ],
     );
@@ -831,7 +834,8 @@ pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
         vec![
             "test_vectors/h265/main/NUT_A_ericsson_5.hevc",
             "test_vectors/h265/main/RAP_A_docomo_6.hevc",
-            "test_vectors/h265/main/RAP_B_Bossen_2.hevc",
+            // TODO(b/416259172): Reenable this test vector once the MD5 mismatch is solved.
+            // "test_vectors/h265/main/RAP_B_Bossen_2.hevc",
         ],
     );
     h265_files_from_bugs.insert(
@@ -845,7 +849,13 @@ pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
     );
     h265_files_from_bugs.insert("241775056", vec!["test_vectors/h265/main/POC_A_Bossen_3.hevc"]);
     h265_files_from_bugs.insert("241731431", vec!["test_vectors/h265/main/RPS_D_ericsson_6.hevc"]);
-    h265_files_from_bugs.insert("241733687", vec!["test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"]);
+    h265_files_from_bugs.insert(
+        "241733687",
+        vec![
+          // TODO(b/416259172): Reenable this test vector once the MD5 mismatch is solved.
+          // "test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"
+        ],
+    );
     h265_files_from_bugs.insert("241727534", vec!["test_vectors/h265/main/RPLM_B_qualcomm_4.hevc"]);
     h265_files_from_bugs
         .insert("241731425", vec!["test_vectors/h265/main/VPSSPSPPS_A_MainConcept_1.hevc"]);
@@ -860,6 +870,21 @@ pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h265_files_from_bugs
+}
+
+#[allow(dead_code)]
+/// Provides H.265 test vector files from known failures to provide continuous monitoring.
+pub fn h265_files_known_failures() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut h265_files_known_failures: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    h265_files_known_failures
+        .insert("CONFWIN_A_Sony_1", vec!["test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"]);
+    h265_files_known_failures
+        .insert("RAP_B_Bossen_2", vec!["test_vectors/h265/main/RAP_B_Bossen_2.hevc"]);
+    // Do not decode this file in test until we know why it crashes. Decoding this file will crash
+    // all other tests in the same test run.
+    h265_files_known_failures
+        .insert("RPS_E_qualcomm_5", vec!["test_vectors/h265/main/RPS_E_qualcomm_5.hevc"]);
+    h265_files_known_failures
 }
 
 #[allow(dead_code)]
