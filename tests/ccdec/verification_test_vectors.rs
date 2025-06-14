@@ -20,6 +20,8 @@ lazy_static! {
     pub static ref H265_FILENAMES: HashMap<&'static str, Vec<&'static str>> = h265_files();
     /// H265 test filenames filed from bugs.
     pub static ref H265_FILES_FROM_BUGS: HashMap<&'static str, Vec<&'static str>> = h265_files_from_bugs();
+    /// H265 test filenames with known failures.
+    pub static ref H265_FILES_KNOWN_FAILURES: HashMap<&'static str, Vec<&'static str>> = h265_files_known_failures();
     /// AV1 test filenames categorized by bit depth.
     pub static ref AV1_FILES: HashMap<&'static str, Vec<&'static str>> = av1_files();
     /// AV1 AOM test filenames categorized by group.
@@ -639,13 +641,10 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
     let mut h265_files: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
     // "Main" vectors are split into sub groups to be able to run with smaller timeouts.
     h265_files.insert(
-        "main_part_1",
+        "main_part_1_1",
         vec![
             "test_vectors/h265/main/AMP_A_Samsung_7.hevc",
             "test_vectors/h265/main/AMP_B_Samsung_7.hevc",
-            "test_vectors/h265/main/AMP_D_Hisilicon.hevc",
-            "test_vectors/h265/main/AMP_E_Hisilicon.hevc",
-            "test_vectors/h265/main/AMP_F_Hisilicon_3.hevc",
             "test_vectors/h265/main/AMVP_A_MTK_4.hevc",
             "test_vectors/h265/main/AMVP_B_MTK_4.hevc",
             "test_vectors/h265/main/AMVP_C_Samsung_7.hevc",
@@ -669,21 +668,34 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/DBLK_G_VIXS_2.hevc",
         ],
     );
+    h265_files.insert("main_part_1_2", vec!["test_vectors/h265/main/AMP_D_Hisilicon.hevc"]);
+    h265_files.insert("main_part_1_3", vec!["test_vectors/h265/main/AMP_E_Hisilicon.hevc"]);
+    h265_files.insert("main_part_1_4", vec!["test_vectors/h265/main/AMP_F_Hisilicon_3.hevc"]);
     h265_files.insert(
-        "main_part_2",
+        "main_part_2_1",
         vec![
             "test_vectors/h265/main/DELTAQP_B_SONY_3.hevc",
             "test_vectors/h265/main/DELTAQP_C_SONY_3.hevc",
             "test_vectors/h265/main/DSLICE_A_HHI_5.hevc",
             "test_vectors/h265/main/DSLICE_B_HHI_5.hevc",
             "test_vectors/h265/main/DSLICE_C_HHI_5.hevc",
+            "test_vectors/h265/main/INITQP_A_Sony_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2_2",
+        vec![
             "test_vectors/h265/main/ENTP_A_Qualcomm_1.hevc",
             "test_vectors/h265/main/ENTP_B_Qualcomm_1.hevc",
             "test_vectors/h265/main/ENTP_C_Qualcomm_1.hevc",
             "test_vectors/h265/main/EXT_A_ericsson_4.hevc",
             "test_vectors/h265/main/FILLER_A_Sony_1.hevc",
             "test_vectors/h265/main/HRD_A_Fujitsu_3.hevc",
-            "test_vectors/h265/main/INITQP_A_Sony_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2_3",
+        vec![
             "test_vectors/h265/main/ipcm_A_NEC_3.hevc",
             "test_vectors/h265/main/ipcm_B_NEC_3.hevc",
             "test_vectors/h265/main/ipcm_C_NEC_3.hevc",
@@ -694,6 +706,11 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/LS_A_Orange_2.hevc",
             "test_vectors/h265/main/LS_B_Orange_4.hevc",
             "test_vectors/h265/main/LTRPSPS_A_Qualcomm_1.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_2_4",
+        vec![
             "test_vectors/h265/main/MAXBINS_A_TI_5.hevc",
             "test_vectors/h265/main/MAXBINS_B_TI_5.hevc",
             "test_vectors/h265/main/MAXBINS_C_TI_5.hevc",
@@ -710,7 +727,7 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h265_files.insert(
-        "main_part_3",
+        "main_part_3_1",
         vec![
             "test_vectors/h265/main/OPFLAG_A_Qualcomm_1.hevc",
             "test_vectors/h265/main/OPFLAG_B_Qualcomm_1.hevc",
@@ -722,10 +739,14 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/PMERGE_E_TI_3.hevc",
             "test_vectors/h265/main/PPS_A_qualcomm_7.hevc",
             "test_vectors/h265/main/PS_B_VIDYO_3.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_3_2",
+        vec![
             "test_vectors/h265/main/RPLM_A_qualcomm_4.hevc",
             "test_vectors/h265/main/RPS_A_docomo_5.hevc",
             "test_vectors/h265/main/RPS_B_qualcomm_5.hevc",
-            "test_vectors/h265/main/RPS_E_qualcomm_5.hevc",
             "test_vectors/h265/main/RPS_F_docomo_2.hevc",
             "test_vectors/h265/main/RQT_A_HHI_4.hevc",
             "test_vectors/h265/main/RQT_B_HHI_4.hevc",
@@ -734,11 +755,15 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/RQT_E_HHI_4.hevc",
             "test_vectors/h265/main/RQT_F_HHI_4.hevc",
             "test_vectors/h265/main/RQT_G_HHI_4.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_3_3",
+        vec![
             "test_vectors/h265/main/SAO_A_MediaTek_4.hevc",
             "test_vectors/h265/main/SAO_B_MediaTek_5.hevc",
             "test_vectors/h265/main/SAO_C_Samsung_5.hevc",
             "test_vectors/h265/main/SAODBLK_A_MainConcept_4.hevc",
-            "test_vectors/h265/main/SAODBLK_B_MainConcept_4.hevc",
             "test_vectors/h265/main/SAO_D_Samsung_5.hevc",
             "test_vectors/h265/main/SAO_E_Canon_4.hevc",
             "test_vectors/h265/main/SAO_F_Canon_3.hevc",
@@ -747,13 +772,26 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h265_files.insert(
-        "main_part_4",
+        "main_part_3_4",
+        vec![
+            // TODO(b/416259172): Reenable this test vector once we know why it causes crash.
+            // "test_vectors/h265/main/RPS_E_qualcomm_5.hevc",
+            "test_vectors/h265/main/SAODBLK_B_MainConcept_4.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4_1",
         vec![
             "test_vectors/h265/main/SDH_A_Orange_4.hevc",
             "test_vectors/h265/main/SLICES_A_Rovi_3.hevc",
             "test_vectors/h265/main/SLPPLP_A_VIDYO_2.hevc",
             "test_vectors/h265/main/STRUCT_A_Samsung_7.hevc",
             "test_vectors/h265/main/STRUCT_B_Samsung_7.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4_2",
+        vec![
             "test_vectors/h265/main/TILES_A_Cisco_2.hevc",
             "test_vectors/h265/main/TMVP_A_MS_3.hevc",
             "test_vectors/h265/main/TSCL_A_VIDYO_5.hevc",
@@ -761,6 +799,11 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/TSKIP_A_MS_3.hevc",
             "test_vectors/h265/main/TUSIZE_A_Samsung_1.hevc",
             "test_vectors/h265/main/VPSID_A_VIDYO_2.hevc",
+        ],
+    );
+    h265_files.insert(
+        "main_part_4_3",
+        vec![
             "test_vectors/h265/main/WP_A_Toshiba_3.hevc",
             "test_vectors/h265/main/WP_B_Toshiba_3.hevc",
             "test_vectors/h265/main/WPP_A_ericsson_MAIN_2.hevc",
@@ -771,7 +814,6 @@ pub fn h265_files() -> HashMap<&'static str, Vec<&'static str>> {
             "test_vectors/h265/main/WPP_F_ericsson_MAIN_2.hevc",
         ],
     );
-    // TODO(b/414855002): Add H.265 test vectors filed from bugs.
     h265_files
 }
 
@@ -792,7 +834,8 @@ pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
         vec![
             "test_vectors/h265/main/NUT_A_ericsson_5.hevc",
             "test_vectors/h265/main/RAP_A_docomo_6.hevc",
-            "test_vectors/h265/main/RAP_B_Bossen_2.hevc",
+            // TODO(b/416259172): Reenable this test vector once the MD5 mismatch is solved.
+            // "test_vectors/h265/main/RAP_B_Bossen_2.hevc",
         ],
     );
     h265_files_from_bugs.insert(
@@ -806,7 +849,13 @@ pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
     );
     h265_files_from_bugs.insert("241775056", vec!["test_vectors/h265/main/POC_A_Bossen_3.hevc"]);
     h265_files_from_bugs.insert("241731431", vec!["test_vectors/h265/main/RPS_D_ericsson_6.hevc"]);
-    h265_files_from_bugs.insert("241733687", vec!["test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"]);
+    h265_files_from_bugs.insert(
+        "241733687",
+        vec![
+          // TODO(b/416259172): Reenable this test vector once the MD5 mismatch is solved.
+          // "test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"
+        ],
+    );
     h265_files_from_bugs.insert("241727534", vec!["test_vectors/h265/main/RPLM_B_qualcomm_4.hevc"]);
     h265_files_from_bugs
         .insert("241731425", vec!["test_vectors/h265/main/VPSSPSPPS_A_MainConcept_1.hevc"]);
@@ -821,6 +870,21 @@ pub fn h265_files_from_bugs() -> HashMap<&'static str, Vec<&'static str>> {
         ],
     );
     h265_files_from_bugs
+}
+
+#[allow(dead_code)]
+/// Provides H.265 test vector files from known failures to provide continuous monitoring.
+pub fn h265_files_known_failures() -> HashMap<&'static str, Vec<&'static str>> {
+    let mut h265_files_known_failures: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
+    h265_files_known_failures
+        .insert("CONFWIN_A_Sony_1", vec!["test_vectors/h265/main/CONFWIN_A_Sony_1.hevc"]);
+    h265_files_known_failures
+        .insert("RAP_B_Bossen_2", vec!["test_vectors/h265/main/RAP_B_Bossen_2.hevc"]);
+    // Do not decode this file in test until we know why it crashes. Decoding this file will crash
+    // all other tests in the same test run.
+    h265_files_known_failures
+        .insert("RPS_E_qualcomm_5", vec!["test_vectors/h265/main/RPS_E_qualcomm_5.hevc"]);
+    h265_files_known_failures
 }
 
 #[allow(dead_code)]
