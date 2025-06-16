@@ -423,5 +423,13 @@
         <option name="test-device-path" value="/data/local/tmp" />
         <option name="module-name" value="ccdec_vp9_test" />
         <option name="native-test-flag" value="--test-threads=1" />
+        <!--
+        Individual VP9 test can take upward of 28 minutes. Use a large timeout to ensure tests
+        don't fail due to timeout error.
+
+        TODO(b/424188369): ccdec_vp9_test takes more than 4h to complete. Revisit whether to
+        schedule this test differently.
+        -->
+        <option name="test-timeout" value="45m" />
     </test>
 </configuration>
