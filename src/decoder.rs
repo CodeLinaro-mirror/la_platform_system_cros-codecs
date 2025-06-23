@@ -79,6 +79,8 @@ pub struct StreamInfo {
     pub primaries: ColorPrimaries,
     pub transfer: TransferFunction,
     pub matrix: MatrixCoefficients,
+    /// Used in the FFI to tell Gralloc to give us CPU readable and writable buffers.
+    pub linear: bool,
 }
 
 /// Events that can be retrieved using the `next_event` method of a decoder.

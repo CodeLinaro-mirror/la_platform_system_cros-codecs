@@ -768,6 +768,72 @@ pub fn mm21_to_nv12(
     )
 }
 
+/// Downsamples P010 to NV12. If src_y or src_uv are set to None, this function will downsample in
+/// place directly using the dst_y or dst_uv buffers instead of copying the plane.
+/// Note that this function assumes little endian P010.
+/// TODO(b/427215721): Dither instead of just truncating.
+/// TODO(b/427215721): SIMDify this function.
+pub fn p010_to_nv12(
+    src_y: Option<&[u8]>,
+    src_y_stride: Option<usize>,
+    dst_y: &mut [u8],
+    dst_y_stride: usize,
+    src_uv: Option<&[u8]>,
+    src_uv_stride: Option<usize>,
+    dst_uv: &mut [u8],
+    dst_uv_stride: usize,
+    width: usize,
+    height: usize,
+) {
+    assert!(
+        (src_y.is_some() && src_y_stride.is_some()) || (src_y.is_none() && src_y_stride.is_none())
+    );
+    assert!(
+        (src_uv.is_some() && src_uv_stride.is_some())
+            || (src_uv.is_none() && src_uv_stride.is_none())
+    );
+    assert!(dst_y_stride >= width);
+    assert!(dst_uv_stride >= align_up(width, 2));
+    assert!(dst_y.len() >= dst_y_stride * height);
+    assert!(dst_uv.len() >= dst_uv_stride * align_up(height, 2) / 2);
+
+    if src_y.is_some() {
+        let src_y = src_y.unwrap();
+        let src_y_stride = src_y_stride.unwrap();
+        assert!(width * 2 <= src_y_stride);
+        assert!(src_y.len() >= src_y_stride * height);
+        for y in 0..height {
+            for x in 0..width {
+                dst_y[y * dst_y_stride + x] = src_y[y * src_y_stride + 2 * x + 1];
+            }
+        }
+    } else {
+        for y in 0..height {
+            for x in 0..width {
+                dst_y[y * dst_y_stride + x] = dst_y[y * dst_y_stride + 2 * x + 1];
+            }
+        }
+    }
+
+    if src_uv.is_some() {
+        let src_uv = src_uv.unwrap();
+        let src_uv_stride = src_uv_stride.unwrap();
+        assert!(align_up(width, 2) * 2 <= src_uv_stride);
+        assert!(src_uv.len() >= src_uv_stride * align_up(height, 2) / 2);
+        for y in 0..(align_up(height, 2) / 2) {
+            for x in 0..align_up(width, 2) {
+                dst_uv[y * dst_uv_stride + x] = src_uv[y * src_uv_stride + 2 * x + 1];
+            }
+        }
+    } else {
+        for y in 0..(align_up(height, 2) / 2) {
+            for x in 0..align_up(width, 2) {
+                dst_uv[y * dst_uv_stride + x] = dst_uv[y * dst_uv_stride + 2 * x + 1];
+            }
+        }
+    }
+}
+
 pub fn nv12_to_i420(
     src_y: &[u8],
     src_y_stride: usize,
@@ -980,6 +1046,21 @@ pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> 
                 dst_pitches[Y_PLANE],
                 src_planes[UV_PLANE],
                 src_pitches[UV_PLANE],
+                *dst_planes[UV_PLANE].borrow_mut(),
+                dst_pitches[UV_PLANE],
+                width,
+                height,
+            );
+            Ok(())
+        }
+        (DecodedFormat::P010, DecodedFormat::NV12) => {
+            p010_to_nv12(
+                Some(src_planes[Y_PLANE]),
+                Some(src_pitches[Y_PLANE]),
+                *dst_planes[Y_PLANE].borrow_mut(),
+                dst_pitches[Y_PLANE],
+                Some(src_planes[UV_PLANE]),
+                Some(src_pitches[UV_PLANE]),
                 *dst_planes[UV_PLANE].borrow_mut(),
                 dst_pitches[UV_PLANE],
                 width,
