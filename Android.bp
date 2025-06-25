@@ -124,7 +124,10 @@ rust_test {
     srcs: ["tests/ccdec_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccdec_test.xml",
     data: [":ccdec_test_data"],
     data_bins: ["ccdec"],
@@ -147,7 +150,10 @@ rust_test {
     srcs: ["tests/ccenc_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccenc_test.xml",
     data: [
         ":ccenc_test_data",
@@ -180,7 +186,10 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_vp8_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccdec_vp8_test.xml",
     data_bins: ["ccdec"],
 }
@@ -190,7 +199,10 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_vp9_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccdec_vp9_test.xml",
     data_bins: ["ccdec"],
 }
@@ -200,7 +212,10 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_h264_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccdec_h264_test.xml",
     data_bins: ["ccdec"],
 }
@@ -210,7 +225,10 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_h265_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccdec_h265_test.xml",
     data_bins: ["ccdec"],
 }
@@ -220,7 +238,10 @@ rust_test {
     srcs: ["tests/ccdec/ccdec_av1_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccdec_av1_test.xml",
     data_bins: ["ccdec"],
 }
@@ -230,7 +251,10 @@ rust_test {
     srcs: ["tests/ccenc/ccenc_vp9_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccenc_vp9_test.xml",
     data_bins: ["ccenc"],
 }
@@ -240,7 +264,10 @@ rust_test {
     srcs: ["tests/ccenc/ccenc_h264_test.rs"],
     defaults: ["libcros_codecs_tests_defaults"],
     rustlibs: ["libcros_codecs_test_common"],
-    test_suites: ["general-tests"],
+    test_suites: [
+        "general-tests",
+        "dts",
+    ],
     test_config: "tests/configs/ccenc_h264_test.xml",
     data_bins: ["ccenc"],
 }
