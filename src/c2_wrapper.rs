@@ -117,6 +117,9 @@ pub struct C2EncodeJob<V: VideoFrame> {
     // On the C++ HAL side, this CSD, if not empty, is expected to get copied to a
     // C2StreamInitDataInfo::output parameter.
     pub csd: Vec<u8>,
+    // This is an output member that indicates whether `Self::output` compresses a "sync frame."
+    // Refer to `CodedBitstreamBuffer::is_sync_frame` for details.
+    pub is_sync_frame: bool,
     // In microseconds.
     pub timestamp: u64,
     // TODO: only support CBR right now, follow up with VBR support.
@@ -133,6 +136,7 @@ impl<V: VideoFrame> Default for C2EncodeJob<V> {
             input: None,
             output: vec![],
             csd: vec![],
+            is_sync_frame: false,
             timestamp: 0,
             bitrate: 0,
             framerate: Arc::new(AtomicU32::new(0)),

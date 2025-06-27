@@ -79,6 +79,11 @@ where
 
     /// Input frame metadata, for [`CodedBitstreamBuffer`]
     meta: FrameMetadata,
+
+    /// Whether [`Self::bitstream`] compresses (or will compress) a "sync frame."
+    ///
+    /// Refer to [`CodedBitstreamBuffer::is_sync_frame`] for details.
+    is_sync_frame: bool,
 }
 
 impl<P> BackendPromise for BitstreamPromise<P>
@@ -96,7 +101,7 @@ where
 
         log::trace!("synced bitstream size={}", coded_data.len());
 
-        Ok(CodedBitstreamBuffer::new(self.meta, coded_data))
+        Ok(CodedBitstreamBuffer::new(self.meta, self.is_sync_frame, coded_data))
     }
 }
 

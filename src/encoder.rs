@@ -93,13 +93,27 @@ pub struct CodedBitstreamBuffer {
     /// [`FrameMetadata`] of the frame that is compressed in [`Self::bitstream`]
     pub metadata: FrameMetadata,
 
+    /// Whether [`Self::bitstream`] compresses a "sync frame."
+    ///
+    /// A "sync frame" is one that would reset the decoder's reference picture buffer such that
+    /// subsequent frames can't use frames before the sync frame as a reference. Thus, for H.264 and
+    /// H.265, a sync frame is an IDR frame (note: just an I frame is not necessarily a sync frame).
+    /// For VP8, VP9, and AV1, a sync frame is a key frame.
+    ///
+    /// Note that this member is not included in [`Self::metadata`]. That's because
+    /// [`FrameMetadata`] corresponds to the *input* metadata whereas [`Self::is_sync_frame`] is
+    /// something that's determined by the internals of the encoder stack. This gives said stack,
+    /// for example, the flexibility to determine that a frame should be a key frame even if
+    /// [`FrameMetadata::force_keyframe`] is false.
+    pub is_sync_frame: bool,
+
     /// Bitstream with compressed frame together with optionally other compressed control messages
     pub bitstream: Vec<u8>,
 }
 
 impl CodedBitstreamBuffer {
-    pub fn new(metadata: FrameMetadata, bitstream: Vec<u8>) -> Self {
-        Self { metadata, bitstream }
+    pub fn new(metadata: FrameMetadata, is_sync_frame: bool, bitstream: Vec<u8>) -> Self {
+        Self { metadata, is_sync_frame, bitstream }
     }
 }
 

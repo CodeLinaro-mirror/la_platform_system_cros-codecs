@@ -162,6 +162,7 @@ where
     ) -> EncodeResult<()> {
         let meta = request.input_meta.clone();
         let dpb_meta = request.dpb_meta.clone();
+        let is_sync_frame = request.is_idr;
 
         // The [`BackendRequest`] has a frame from predictor. Decreasing internal counter.
         self.predictor_frame_count -= 1;
@@ -170,7 +171,7 @@ where
         let (recon, bitstream) = self.backend.encode_slice(request)?;
 
         // Wrap promise from backend with headers and metadata
-        let slice_promise = BitstreamPromise { bitstream, meta };
+        let slice_promise = BitstreamPromise { bitstream, meta, is_sync_frame };
 
         self.output_queue.add_promise(slice_promise);
 

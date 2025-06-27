@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use crate::codec::vp9::parser::FrameType;
 use crate::codec::vp9::parser::Header;
 use crate::encoder::stateless::vp9::predictor::LowDelayVP9;
 use crate::encoder::stateless::BitstreamPromise;
@@ -90,6 +91,7 @@ where
         request: BackendRequest<Backend::Picture, Backend::Reconstructed>,
     ) -> EncodeResult<()> {
         let meta = request.input_meta.clone();
+        let is_sync_frame = request.header.frame_type == FrameType::KeyFrame;
 
         // The [`BackendRequest`] has a frame from predictor. Decresing internal counter.
         self.predictor_frame_count -= 1;
@@ -98,7 +100,7 @@ where
         let (recon, bitstream) = self.backend.encode_frame(request)?;
 
         // Wrap promise from backend with headers and metadata
-        let slice_promise = BitstreamPromise { bitstream, meta };
+        let slice_promise = BitstreamPromise { bitstream, meta, is_sync_frame };
 
         self.output_queue.add_promise(slice_promise);
 
