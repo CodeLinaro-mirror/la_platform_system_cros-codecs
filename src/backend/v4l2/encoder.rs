@@ -769,11 +769,16 @@ where
             return Err(BackendError::FailedToMapCapture(timestamp));
         };
 
+        let is_sync_frame = buffer.data.flags().intersects(BufferFlags::KEYFRAME);
         let bitstream =
             self.capture_buffers.export(buffer).map_err(BackendError::MapBitstreamBuffer)?;
 
-        let output =
-            BackendOutput { request_id, buffer: CodedBitstreamBuffer::new(meta, bitstream) };
+        // TODO(b/389993558): Is checking for BufferFlags::KEYFRAME enough to make `is_sync_frame`
+        // true? The documentation suggests that this flag may be set for non-IDR I frames.
+        let output = BackendOutput {
+            request_id,
+            buffer: CodedBitstreamBuffer::new(meta, is_sync_frame, bitstream),
+        };
 
         Ok(Some(output))
     }

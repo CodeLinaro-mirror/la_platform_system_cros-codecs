@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use crate::codec::av1::parser::FrameHeaderObu;
+use crate::codec::av1::parser::FrameType;
 use crate::codec::av1::parser::ReferenceFrameType;
 use crate::codec::av1::parser::SequenceHeaderObu;
 use crate::codec::av1::parser::REFS_PER_FRAME;
@@ -102,6 +103,10 @@ where
     ) -> EncodeResult<()> {
         let meta = request.input_meta.clone();
 
+        // TODO(b/389993558): Maybe `is_sync_frame` should be true only for what the specification
+        // refers to as a "key frame random access point."
+        let is_sync_frame = request.frame.frame_type == FrameType::KeyFrame;
+
         // The [`BackendRequest`] has a frame from predictor. Decresing internal counter.
         self.predictor_frame_count -= 1;
 
@@ -109,7 +114,7 @@ where
         let (recon, bitstream) = self.backend.encode_tile_group(request)?;
 
         // Wrap promise from backend with headers and metadata
-        let tilegroup_promise = BitstreamPromise { bitstream, meta };
+        let tilegroup_promise = BitstreamPromise { bitstream, meta, is_sync_frame };
 
         self.output_queue.add_promise(tilegroup_promise);
 
