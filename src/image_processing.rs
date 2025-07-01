@@ -803,15 +803,14 @@ pub fn p010_to_nv12(
         assert!(width * 2 <= src_y_stride);
         assert!(src_y.len() >= src_y_stride * height);
         for y in 0..height {
-            for x in 0..width {
-                dst_y[y * dst_y_stride + x] = src_y[y * src_y_stride + 2 * x + 1];
-            }
+            subsample_row(
+                &mut dst_y[y * dst_y_stride..y * dst_y_stride + width],
+                Some(&src_y[y * src_y_stride..y * src_y_stride + 2 * width]),
+            );
         }
     } else {
         for y in 0..height {
-            for x in 0..width {
-                dst_y[y * dst_y_stride + x] = dst_y[y * dst_y_stride + 2 * x + 1];
-            }
+            subsample_row(&mut dst_y[y * dst_y_stride..y * dst_y_stride + 2 * width], None);
         }
     }
 
@@ -821,15 +820,78 @@ pub fn p010_to_nv12(
         assert!(align_up(width, 2) * 2 <= src_uv_stride);
         assert!(src_uv.len() >= src_uv_stride * align_up(height, 2) / 2);
         for y in 0..(align_up(height, 2) / 2) {
-            for x in 0..align_up(width, 2) {
-                dst_uv[y * dst_uv_stride + x] = src_uv[y * src_uv_stride + 2 * x + 1];
-            }
+            subsample_row(
+                &mut dst_uv[y * dst_uv_stride..y * dst_uv_stride + align_up(width, 2)],
+                Some(&src_uv[y * src_uv_stride..y * src_uv_stride + 2 * align_up(width, 2)]),
+            );
         }
     } else {
         for y in 0..(align_up(height, 2) / 2) {
-            for x in 0..align_up(width, 2) {
-                dst_uv[y * dst_uv_stride + x] = dst_uv[y * dst_uv_stride + 2 * x + 1];
+            subsample_row(
+                &mut dst_uv[y * dst_uv_stride..y * dst_uv_stride + 2 * align_up(width, 2)],
+                None,
+            );
+        }
+    }
+}
+
+fn subsample_row(dst: &mut [u8], src: Option<&[u8]>) {
+    let width = if src.is_some() {
+        assert!(src.as_ref().unwrap().len() >= dst.len() * 2);
+        dst.len()
+    } else {
+        dst.len() / 2
+    };
+    let mut aligned_width = 0;
+
+    // TODO(b/427215721): Add neon support
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    {
+        aligned_width = align_down(width, 32);
+        let src = match src {
+            Some(src) => src.as_ptr(),
+            None => dst.as_ptr(),
+        };
+        let dst = dst.as_mut_ptr();
+        for i in (0..(aligned_width as isize)).step_by(32) {
+            // SAFETY: This assumes that dst + i through dst + i + 32 and src + 2 * i through src +
+            // 2 * i + 64 are valid addresses in the dst and src slices respectively.
+            // If the src provided by the caller is None, then the src pointer will point to dst
+            // and the width will be set to half of the total length of dst, which guarantees that
+            // the src pointer will be valid if the dst pointer is valid. If the src provided by
+            // the caller is Some, then the above assert will guarantee that src is at least twice
+            // the length of dst, which again guarantees that the src pointer will be valid if the
+            // dst pointer is valid. The index i will never be greater than aligned_width, which in
+            // turn will never be greater than the length of dst, so the dst pointer should always
+            // be valid.
+            unsafe {
+                _mm256_storeu_si256(
+                    dst.offset(i) as *mut __m256i,
+                    _mm256_permute4x64_epi64(
+                        _mm256_packus_epi16(
+                            _mm256_srli_epi16(
+                                _mm256_loadu_si256(src.offset(2 * i) as *const __m256i),
+                                8,
+                            ),
+                            _mm256_srli_epi16(
+                                _mm256_loadu_si256(src.offset(2 * i + 32) as *const __m256i),
+                                8,
+                            ),
+                        ),
+                        0b11011000,
+                    ),
+                );
             }
+        }
+    }
+
+    if let Some(src) = src {
+        for x in aligned_width..width {
+            dst[x] = src[2 * x + 1];
+        }
+    } else {
+        for x in aligned_width..width {
+            dst[x] = dst[2 * x + 1];
         }
     }
 }
@@ -1206,24 +1268,28 @@ pub const Y_TILE_WIDTH: usize = Y_TILE_WIDTH_IN_SUBTILES * Y_SUBTILE_WIDTH;
 pub const Y_TILE_HEIGHT: usize = Y_TILE_HEIGHT_IN_SUBTILES * Y_SUBTILE_HEIGHT;
 pub const Y_TILE_SIZE: usize = Y_TILE_WIDTH * Y_TILE_HEIGHT;
 
+// TODO: Consider SIMD'ifying this function
 pub fn detile_y_tile(dst: &mut [u8], src: &[u8], width: usize, height: usize) {
     let tiles_per_row = width / Y_TILE_WIDTH;
     for y in 0..height {
-        for x in 0..width {
+        let tile_y = y / Y_TILE_HEIGHT;
+        let intra_tile_y = y % Y_TILE_HEIGHT;
+        let subtile_y = intra_tile_y / Y_SUBTILE_HEIGHT;
+        let intra_subtile_y = intra_tile_y % Y_SUBTILE_HEIGHT;
+        let mut dst_idx = y * width;
+        let src_base_idx = tile_y * tiles_per_row * Y_TILE_SIZE
+            + subtile_y * Y_SUBTILE_SIZE
+            + intra_subtile_y * Y_SUBTILE_WIDTH;
+        for x in (0..width).step_by(Y_SUBTILE_WIDTH) {
             let tile_x = x / Y_TILE_WIDTH;
-            let tile_y = y / Y_TILE_HEIGHT;
             let intra_tile_x = x % Y_TILE_WIDTH;
-            let intra_tile_y = y % Y_TILE_HEIGHT;
             let subtile_x = intra_tile_x / Y_SUBTILE_WIDTH;
-            let subtile_y = intra_tile_y / Y_SUBTILE_HEIGHT;
-            let intra_subtile_x = intra_tile_x % Y_SUBTILE_WIDTH;
-            let intra_subtile_y = intra_tile_y % Y_SUBTILE_HEIGHT;
-            // TODO: We should batch up the writes since subtile rows are contiguous. Also consider
-            // SIMD'ifying this function.
-            dst[y * width + x] = src[(tile_y * tiles_per_row + tile_x) * Y_TILE_SIZE
-                + (subtile_x * Y_TILE_HEIGHT_IN_SUBTILES + subtile_y) * Y_SUBTILE_SIZE
-                + intra_subtile_y * Y_SUBTILE_WIDTH
-                + intra_subtile_x]
+            let src_idx = tile_x * Y_TILE_SIZE
+                + subtile_x * Y_TILE_HEIGHT_IN_SUBTILES * Y_SUBTILE_SIZE
+                + src_base_idx;
+            dst[dst_idx..dst_idx + Y_SUBTILE_WIDTH]
+                .copy_from_slice(&src[src_idx..src_idx + Y_SUBTILE_WIDTH]);
+            dst_idx += Y_SUBTILE_WIDTH;
         }
     }
 }
