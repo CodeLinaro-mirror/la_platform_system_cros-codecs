@@ -143,6 +143,7 @@ impl<V: VideoFrame> V4l2StatelessDecoderBackend<V> {
                 primaries: Default::default(),
                 transfer: Default::default(),
                 matrix: Default::default(),
+                linear: true,
             },
             frame_counter: 0,
         })

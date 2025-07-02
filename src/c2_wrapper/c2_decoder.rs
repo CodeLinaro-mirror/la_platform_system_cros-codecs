@@ -35,6 +35,7 @@ use crate::decoder::StreamInfo;
 use crate::image_processing::convert_video_frame;
 use crate::image_processing::detile_y_tile;
 use crate::image_processing::modifier_conversion;
+use crate::image_processing::p010_to_nv12;
 use crate::image_processing::{Y_TILE_HEIGHT, Y_TILE_WIDTH};
 use crate::utils::align_up;
 use crate::video_frame::auxiliary_video_frame::AuxiliaryVideoFrame;
@@ -47,6 +48,7 @@ use crate::video_frame::generic_dma_video_frame::GenericDmaVideoFrame;
 #[cfg(feature = "v4l2")]
 use crate::video_frame::v4l2_mmap_video_frame::V4l2MmapVideoFrame;
 use crate::video_frame::VideoFrame;
+use crate::video_frame::{UV_PLANE, Y_PLANE};
 use crate::DecodedFormat;
 use crate::EncodedFormat;
 use crate::Fourcc;
@@ -126,6 +128,11 @@ where
     // all the reference frames internally. We could save some memory this way, which might be
     // especially important for L1.
     scratch_frame: Option<V>,
+    output_fourcc: Fourcc,
+    // This will be set to true if the output FourCC is set to an 8-bit pixel format but the
+    // bitstream is 10-bit. In this circumstance, we need to allocate 10-bit frames from the pool
+    // for use as reference frames, but we need to subsample to 8-bit frames before output.
+    needs_bit_depth_subsampling: bool,
     _phantom: PhantomData<B>,
 }
 
@@ -167,7 +174,7 @@ where
         loop {
             let mut scratch_frame = if let Some(frame) = self.scratch_frame.take() {
                 Some(frame)
-            } else if self.client_linear_modifier {
+            } else if self.needs_bit_depth_subsampling || self.client_linear_modifier {
                 return;
             } else {
                 None
@@ -193,7 +200,7 @@ where
                         let timestamp = external_timestamp(frame.timestamp());
                         let drain = self.get_drain_status(timestamp);
                         let mut frame = frame.video_frame();
-                        if self.client_linear_modifier
+                        if (self.client_linear_modifier || self.needs_bit_depth_subsampling)
                             && scratch_frame.as_ref().unwrap().modifier()
                                 == DrmModifier::Linear.into()
                         {
@@ -208,6 +215,40 @@ where
                                 (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                                 return;
                             }
+
+                            // Subsampling can actually be done in place, but only once we have
+                            // already detiled the frame. This way we know that the frame will be
+                            // linear and that it will not be used as a reference frame.
+                            if self.needs_bit_depth_subsampling {
+                                {
+                                    let plane_pitches =
+                                        scratch_frame.as_ref().unwrap().get_plane_pitch();
+                                    let mapping = scratch_frame
+                                        .as_mut()
+                                        .unwrap()
+                                        .map_mut()
+                                        .expect("Unable to map scratch frame!");
+                                    let planes = mapping.get();
+                                    p010_to_nv12(
+                                        None,
+                                        None,
+                                        *planes[Y_PLANE].borrow_mut(),
+                                        plane_pitches[Y_PLANE],
+                                        None,
+                                        None,
+                                        *planes[UV_PLANE].borrow_mut(),
+                                        plane_pitches[UV_PLANE],
+                                        frame.resolution().width as usize,
+                                        frame.resolution().height as usize,
+                                    );
+                                }
+                                scratch_frame
+                                    .as_mut()
+                                    .unwrap()
+                                    .downcast()
+                                    .expect("Error downcasting frame!");
+                            }
+
                             frame = Arc::new(scratch_frame.unwrap());
                         }
                         (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
@@ -218,7 +259,28 @@ where
                         });
                     }
                     Some(DecoderEvent::FormatChanged) => match stream_info {
-                        Some(stream_info) => {
+                        Some(mut stream_info) => {
+                            if !self.needs_bit_depth_subsampling
+                                && self.output_fourcc == Fourcc::from(b"NV12")
+                                && stream_info.format == DecodedFormat::P010
+                            {
+                                self.needs_bit_depth_subsampling = true;
+                                let alloc_cb_clone = self.alloc_cb.clone();
+                                self.alloc_cb = Arc::new(Mutex::new(move || -> Option<V> {
+                                    (*alloc_cb_clone.lock().unwrap())().map(|mut x| -> V {
+                                        x.upcast().expect("Error upcasting frame!");
+                                        x
+                                    })
+                                }));
+                            }
+
+                            if self.needs_bit_depth_subsampling {
+                                stream_info.linear = true;
+                                stream_info.format = DecodedFormat::NV12;
+                                stream_info.coded_resolution.width *= 2;
+                                stream_info.min_num_frames += 1;
+                            }
+
                             if self.decoder_modifier == DrmModifier::I915_y_tiled.into() {
                                 // Sometimes gralloc will give us linear buffers with incorrect
                                 // alignment, so we leverage coded_size to make sure the alignment
@@ -226,28 +288,24 @@ where
                                 // because the chroma plane is subsampled, we double the alignment
                                 // requirement.
                                 // TODO: We may have to change this to support other tiling schemes.
-                                (*self.framepool_hint_cb.lock().unwrap())(StreamInfo {
-                                    format: stream_info.format,
-                                    coded_resolution: Resolution {
-                                        width: align_up(
-                                            stream_info.coded_resolution.width,
-                                            2 * Y_TILE_WIDTH as u32,
-                                        ),
-                                        height: align_up(
-                                            stream_info.coded_resolution.height,
-                                            2 * Y_TILE_HEIGHT as u32,
-                                        ),
-                                    },
-                                    display_resolution: stream_info.display_resolution.clone(),
-                                    min_num_frames: stream_info.min_num_frames + 1,
-                                    range: stream_info.range,
-                                    primaries: stream_info.primaries,
-                                    transfer: stream_info.transfer,
-                                    matrix: stream_info.matrix,
-                                });
-                            } else {
-                                (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
+                                stream_info.coded_resolution = Resolution {
+                                    width: align_up(
+                                        stream_info.coded_resolution.width,
+                                        2 * Y_TILE_WIDTH as u32,
+                                    ),
+                                    height: align_up(
+                                        stream_info.coded_resolution.height,
+                                        2 * Y_TILE_HEIGHT as u32,
+                                    ),
+                                };
+                                if !self.needs_bit_depth_subsampling && self.client_linear_modifier
+                                {
+                                    stream_info.linear = true;
+                                    stream_info.min_num_frames += 1;
+                                }
                             }
+
+                            (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
 
                             self.scratch_frame = None;
 
@@ -296,7 +354,10 @@ where
                         });
                     }
                     Some(DecoderEvent::FormatChanged) => match stream_info {
-                        Some(stream_info) => {
+                        Some(mut stream_info) => {
+                            // Converting decoders always need linear buffers since the conversion
+                            // is performed by the CPU.
+                            stream_info.linear = true;
                             (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
                             self.auxiliary_frame_pool.as_mut().unwrap().resize(&stream_info);
                             // Retry the frame that caused the format change.
@@ -312,7 +373,7 @@ where
                 },
             }
 
-            if self.client_linear_modifier {
+            if self.needs_bit_depth_subsampling || self.client_linear_modifier {
                 self.scratch_frame = (*self.alloc_cb.lock().unwrap())();
             }
         }
@@ -328,7 +389,7 @@ where
 
     fn new(
         input_fourcc: Fourcc,
-        output_fourccs: Vec<Fourcc>,
+        output_fourcc: Fourcc,
         awaiting_job_event: Arc<EventFd>,
         error_cb: Arc<Mutex<dyn FnMut(C2Status) + Send + 'static>>,
         work_done_cb: Arc<Mutex<dyn FnMut(C2DecodeJob<V>) + Send + 'static>>,
@@ -343,15 +404,12 @@ where
         let decoder_modifier = backend.modifier();
         let mut client_linear_modifier = false;
 
-        let can_import = output_fourccs
-            .iter()
-            .fold(true, |acc, fourcc| -> bool { acc & backend_fourccs.contains(fourcc) });
-        let (auxiliary_frame_pool, decoder) = if can_import {
+        let (auxiliary_frame_pool, decoder) = if backend_fourccs.contains(&output_fourcc) {
             // Perform a test alloc to determine what DRM modifiers the client expects of us.
             // 256x256 was chosen because it was thought to maximize compatibility with various
             // alignment constraints.
             (*framepool_hint_cb.lock().unwrap())(StreamInfo {
-                format: DecodedFormat::from(output_fourccs[0]),
+                format: DecodedFormat::from(output_fourcc),
                 coded_resolution: Resolution { width: 256, height: 256 },
                 display_resolution: Resolution { width: 256, height: 256 },
                 min_num_frames: 1,
@@ -359,9 +417,14 @@ where
                 primaries: Default::default(),
                 transfer: Default::default(),
                 matrix: Default::default(),
+                // We need to set this to false to have any hope of importing the DMA buffers
+                // directly.
+                linear: false,
             });
             let test_alloc = (*alloc_cb.lock().unwrap())()
                 .ok_or("Failed to perform test allocation!".to_string())?;
+            // If we still get linear buffers back even though we specifically requested buffers
+            // optimized for import, then that means the client wants linear buffers.
             client_linear_modifier = test_alloc.modifier() == DrmModifier::Linear.into();
 
             (
@@ -429,7 +492,9 @@ where
             drain_status: None,
             decoder_modifier: decoder_modifier,
             client_linear_modifier: client_linear_modifier,
+            output_fourcc: output_fourcc,
             scratch_frame: None,
+            needs_bit_depth_subsampling: false,
             _phantom: Default::default(),
         })
     }
@@ -462,7 +527,9 @@ where
                 self.awaiting_job_event.read().unwrap();
             }
 
-            if self.client_linear_modifier && self.scratch_frame.is_none() {
+            if (self.needs_bit_depth_subsampling || self.client_linear_modifier)
+                && self.scratch_frame.is_none()
+            {
                 self.scratch_frame = (*self.alloc_cb.lock().unwrap())();
                 if self.scratch_frame.is_none() {
                     self.check_events();
