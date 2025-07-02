@@ -448,6 +448,10 @@ where
                     if job.bitrate != curr_bitrate
                         || new_framerate != self.current_tunings.framerate
                     {
+                        // TODO(b/389993558): Currently, it is problematic to accept a change in
+                        // framerate after creating the encoder because such a change may invalidate
+                        // the current sync frame interval. We need to figure out what to do (e.g.,
+                        // accept changing the sync frame interval after encoder creation).
                         self.current_tunings.rate_control =
                             RateControl::ConstantBitrate(job.bitrate);
                         self.current_tunings.framerate = new_framerate;
