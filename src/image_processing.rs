@@ -1259,6 +1259,7 @@ pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> 
     }
 }
 
+/// See https://docs.mesa3d.org/isl/tiling.html#y-tiling for details on the Y-Tile format.
 const Y_SUBTILE_WIDTH: usize = 16;
 const Y_SUBTILE_HEIGHT: usize = 4;
 const Y_SUBTILE_SIZE: usize = Y_SUBTILE_WIDTH * Y_SUBTILE_HEIGHT;
@@ -1291,6 +1292,231 @@ pub fn detile_y_tile(dst: &mut [u8], src: &[u8], width: usize, height: usize) {
                 .copy_from_slice(&src[src_idx..src_idx + Y_SUBTILE_WIDTH]);
             dst_idx += Y_SUBTILE_WIDTH;
         }
+    }
+}
+
+/// Fused Y-detiling and P010->NV12 conversion kernel.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+pub fn y_detile_p010_to_nv12(
+    dst: &mut [u8],
+    src: &[u8],
+    width: usize,
+    height: usize,
+    src_stride: usize,
+    dst_stride: usize,
+) {
+    assert!(width % Y_TILE_WIDTH == 0);
+    assert!(height % Y_TILE_HEIGHT == 0);
+    assert!(src_stride * height <= src.len());
+    assert!(src_stride >= width);
+    assert!(dst_stride * height <= dst.len());
+    assert!(dst_stride >= width / 2);
+
+    let mut src_offset = 0;
+    let mut row_offset = 0;
+    for tile_y in (0..height).step_by(Y_TILE_HEIGHT) {
+        src_offset = row_offset;
+        for tile_x in (0..width).step_by(Y_TILE_WIDTH) {
+            // SAFETY: The loop conditions ensure that src will point to at least `Y_TILE_SIZE`
+            // bytes of memory. The asserts at the beginning combined with the loop conditions
+            // ensures that dst will point to a valid 64x32 2D block of pixels.
+            //
+            // In each iteration of the inner loop, `src_offset` is advanced by `Y_TILE_SIZE`. The
+            // loop conditions thus ensure that `src_offset` will never exceed `row_offset + (width
+            // / Y_TILE_WIDTH - 1) * Y_TILE_SIZE. `row_offset` will never exceed `(height /
+            // Y_TILE_HEIGHT - 1) * src_stride * Y_TILE_HEIGHT = height * src_stride -
+            // Y_TILE_HEIGHT * src_stride`. So in total, `src_offset` will never exceed `height *
+            // src_stride - Y_TILE_HEIGHT * src_stride + (width / Y_TILE_WIDTH - 1) * Y_TILE_SIZE =
+            // height * src_stride + Y_TILE_SIZE * (width - src_stride) / Y_TILE_WIDTH -
+            // Y_TILE_SIZE`. The 4th assert in this function combined with this expression ensures
+            // that `src_offset` will never exceed `height * src_stride - Y_TILE_SIZE`. The first
+            // three asserts, in turn, ensure that `height * src_stride - Y_TILE_SIZE` points to at
+            // least `Y_TILE_SIZE` bytes of memory.
+            //
+            // The loop conditions also ensure that the top left corner of the 2D block of pixels
+            // pointed to by `dst` will never be right of `(width - Y_TILE_WIDTH) / 2`, and never
+            // below `(height - Y_TILE_HEIGHT)`. The contract of
+            // `y_detile_p010_to_nv12_single_tile()` means that we will never write to pixels to
+            // the right of `width / 2` or below `height`, since
+            // `y_detile_p010_to_nv12_single_tile()` only writes a rectangle of width
+            // `Y_TILE_WIDTH / 2` and height `Y_TILE_HEIGHT`. The last two asserts guarantee that
+            // these pixel coordinates will fall within the `dst` buffer.
+            //
+            // Note that if we reach this point, and because of the loop conditions, we know that
+            // `width` is a non-zero multiple of `Y_TILE_WIDTH` (128), so the last `assert` above
+            // guarantees that `dst_stride` is at least 64.
+            //
+            // Furthermore, it has already been established that the calculated `dst` pointer
+            // always points to the beginning of a `Y_TILE_WIDTH / 2`x`Y_TILE_HEIGHT` (64x32)
+            // block, the entirety of which is inside the larger buffer pointed to by the outer
+            // `dst`. This fact, together with the fourth `assert` above, guarantees that the
+            // calculated `dst` points to a memory range that's at least `dst_stride * 31 + 64`
+            // bytes long (and since the outer `dst` is a slice, such memory range is associated
+            // with a single allocated object).
+            //
+            // Therefore, the safety requirements for `y_detile_p010_to_nv12_single_tile()` are met.
+            //
+            // The above paragraphs explain how the offsets being passed into `add()` will always
+            // refer to an index within the bounds of `dst` and `src`, which guarantees we aren't
+            // at risk of wrapping around the address space.
+            unsafe {
+                let src = &*(src.as_ptr().add(src_offset) as *const [u8; Y_TILE_SIZE]);
+                let dst =
+                    dst.as_mut_ptr().add((tile_y * dst_stride + tile_x / 2).try_into().unwrap());
+                y_detile_p010_to_nv12_single_tile(dst, src, dst_stride.try_into().unwrap());
+            }
+            src_offset += Y_TILE_SIZE;
+        }
+        row_offset += src_stride * Y_TILE_HEIGHT;
+    }
+}
+
+/// Detiles and subsamples a single tile of a Y-tiled, 10-bit little endian plane to a linear,
+/// 8-bit plane.
+///
+/// # Safety
+///
+/// `dst` must point to a valid 64x32 2D block of a single memory allocation with a stride of
+/// `dst_stride` (32 rows of `dst_stride` bytes, of which only the first 64 bytes in a row will be
+/// accessed), i.e., `dst` should point to a buffer that is at least `dst_stride * 31 + 64` bytes
+/// long, and `dst_stride` must be at least 64. It is left to the caller to verify that this is
+/// true for efficiency.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+unsafe fn y_detile_p010_to_nv12_single_tile(
+    dst: *mut u8,
+    src: &[u8; Y_TILE_SIZE],
+    dst_stride: isize,
+) {
+    let mut src_subtile1: usize = 0x000; // (0, 0) -> (8, 2)
+    let mut src_subtile2: usize = 0x200; // (8, 0) -> (16, 2)
+    let mut src_subtile3: usize = 0x400; // (16, 0) -> (24, 2)
+    let mut src_subtile4: usize = 0x600; // (24, 0) -> (32, 2)
+    let mut dst_row1 = dst; // (0, 0) -> (32, 1)
+    let mut dst_row2 = dst_row1.offset(dst_stride as isize); // (0, 1) -> (32, 2)
+
+    // Process a tile by rows of subtiles. Each subtile row is 64x4 pixels.
+    for subtile_row in 0..Y_TILE_HEIGHT_IN_SUBTILES {
+        // Process the rectangle (0, 0) -> (32, 2) of the current subtile row.
+        y_detile_p010_to_nv12_helper(
+            mm256(src, src_subtile1),
+            mm256(src, src_subtile2),
+            mm256(src, src_subtile3),
+            mm256(src, src_subtile4),
+            &mut *(dst_row1 as *mut [u8; 32]),
+            &mut *(dst_row2 as *mut [u8; 32]),
+        );
+        dst_row1 = dst_row1.offset(32);
+        dst_row2 = dst_row2.offset(32);
+
+        // Process the rectangle (32, 0) -> (64, 2) of the current subtile row.
+        y_detile_p010_to_nv12_helper(
+            mm256(src, src_subtile1 + 0x800),
+            mm256(src, src_subtile2 + 0x800),
+            mm256(src, src_subtile3 + 0x800),
+            mm256(src, src_subtile4 + 0x800),
+            &mut *(dst_row1 as *mut [u8; 32]),
+            &mut *(dst_row2 as *mut [u8; 32]),
+        );
+        dst_row1 = dst_row1.offset(2 * dst_stride - 32);
+        dst_row2 = dst_row2.offset(2 * dst_stride - 32);
+
+        // Process the rectangle (0, 2) -> (32, 4) of the current subtile row.
+        y_detile_p010_to_nv12_helper(
+            mm256(src, src_subtile1 + 0x20),
+            mm256(src, src_subtile2 + 0x20),
+            mm256(src, src_subtile3 + 0x20),
+            mm256(src, src_subtile4 + 0x20),
+            &mut *(dst_row1 as *mut [u8; 32]),
+            &mut *(dst_row2 as *mut [u8; 32]),
+        );
+        dst_row1 = dst_row1.offset(32);
+        dst_row2 = dst_row2.offset(32);
+
+        // Process the rectangle (32, 2) -> (64, 4) of the current subtile row.
+        y_detile_p010_to_nv12_helper(
+            mm256(src, src_subtile1 + 0x20 + 0x800),
+            mm256(src, src_subtile2 + 0x20 + 0x800),
+            mm256(src, src_subtile3 + 0x20 + 0x800),
+            mm256(src, src_subtile4 + 0x20 + 0x800),
+            &mut *(dst_row1 as *mut [u8; 32]),
+            &mut *(dst_row2 as *mut [u8; 32]),
+        );
+
+        // We now offset `dst_row1` and `dst_row2` in preparation for the next iteration of the
+        // loop. However, it's important to not do this if we're already in the last iteration.
+        // Otherwise, the result of the offset could point outside the strided 64x32 memory range
+        // pointed to by `dst`. This risks running into Undefined Behavior according to
+        // https://doc.rust-lang.org/std/primitive.pointer.html#safety-3.
+        if subtile_row < Y_TILE_HEIGHT_IN_SUBTILES - 1 {
+            dst_row1 = dst_row1.offset(2 * dst_stride - 32);
+            dst_row2 = dst_row2.offset(2 * dst_stride - 32);
+        }
+
+        src_subtile1 += 0x40;
+        src_subtile2 += 0x40;
+        src_subtile3 += 0x40;
+        src_subtile4 += 0x40;
+    }
+}
+
+/// Helper function for converting 32 byte section of memory within an array of size `Y_TILE_SIZE`
+/// at offset `offset` to an array reference. Ideally this will be a no-op in the actual generated
+/// machine code, but this formality helps us use the compiler to verify the safety of
+/// `y_detile_p010_to_nv12_single_tile()`.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+fn mm256(src: &[u8; Y_TILE_SIZE], offset: usize) -> &[u8; 32] {
+    src[offset..(offset + 32)].try_into().unwrap()
+}
+
+/// Helper function that detiles and subsamples a 32x2 pixel block (in the destination format).
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+fn y_detile_p010_to_nv12_helper(
+    src_subtile1: &[u8; 32],
+    src_subtile2: &[u8; 32],
+    src_subtile3: &[u8; 32],
+    src_subtile4: &[u8; 32],
+    dst_row1: &mut [u8; 32],
+    dst_row2: &mut [u8; 32],
+) {
+    // SAFETY: All _mm256_loadu_si256 calls need to point to 32 bytes of readable data, while all
+    // _mm256_storeu_si256 calls need to point to 32 bytes of writable data. Because these pointers
+    // are simply cast from 32 byte array references, the compiler guarantees that this is true.
+    //
+    // The arithmetic and bit swizzling AVX2 functions are also marked as unsafe, but these should
+    // be safe so long as the CPU genuinely supports AVX2. The build flags should ensure this
+    // function only compiles for AVX2 supporting targes.
+    unsafe {
+        // Load half of our first 4 subtiles
+        let subtile1 = _mm256_loadu_si256(src_subtile1 as *const u8 as *const __m256i);
+        let subtile2 = _mm256_loadu_si256(src_subtile2 as *const u8 as *const __m256i);
+        let subtile3 = _mm256_loadu_si256(src_subtile3 as *const u8 as *const __m256i);
+        let subtile4 = _mm256_loadu_si256(src_subtile4 as *const u8 as *const __m256i);
+
+        // Un-mix the upper and lower rows
+        let top_dst_subtile1 = _mm256_permute2x128_si256(subtile1, subtile2, 0b00100000);
+        let top_dst_subtile2 = _mm256_permute2x128_si256(subtile3, subtile4, 0b00100000);
+        let bottom_dst_subtile1 = _mm256_permute2x128_si256(subtile1, subtile2, 0b00110001);
+        let bottom_dst_subtile2 = _mm256_permute2x128_si256(subtile3, subtile4, 0b00110001);
+
+        // Subsample to NV12
+        let top_dst_subtiles = _mm256_permute4x64_epi64(
+            _mm256_packus_epi16(
+                _mm256_srli_epi16(top_dst_subtile1, 8),
+                _mm256_srli_epi16(top_dst_subtile2, 8),
+            ),
+            0b11011000,
+        );
+        let bottom_dst_subtiles = _mm256_permute4x64_epi64(
+            _mm256_packus_epi16(
+                _mm256_srli_epi16(bottom_dst_subtile1, 8),
+                _mm256_srli_epi16(bottom_dst_subtile2, 8),
+            ),
+            0b11011000,
+        );
+
+        // Write back to our dst rows
+        _mm256_storeu_si256(dst_row1 as *mut u8 as *mut __m256i, top_dst_subtiles);
+        _mm256_storeu_si256(dst_row2 as *mut u8 as *mut __m256i, bottom_dst_subtiles);
     }
 }
 
