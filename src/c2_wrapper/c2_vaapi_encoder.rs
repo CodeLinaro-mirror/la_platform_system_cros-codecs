@@ -11,6 +11,7 @@ use crate::encoder::stateless::av1;
 use crate::encoder::stateless::h264;
 use crate::encoder::stateless::vp9;
 use crate::encoder::vp9::EncoderConfig as VP9EncoderConfig;
+use crate::encoder::PredictionStructure;
 use crate::encoder::VideoEncoder;
 use crate::utils::align_up;
 use crate::video_frame::VideoFrame;
@@ -24,12 +25,18 @@ use crate::Resolution;
 pub struct C2VaapiEncoderOptions {
     pub low_power: bool,
     pub visible_resolution: Resolution,
+    /// How often to produce a "sync frame."
+    ///
+    /// Refer to [`CodedBitstreamBuffer::is_sync_frame`] for details on what a "sync frame" is. This
+    /// value must be greater than 0.
+    pub sync_frame_period_in_num_frames: u16,
 }
 
 pub struct C2VaapiEncoder {
     display: Rc<libva::Display>,
     low_power: bool,
     visible_resolution: Resolution,
+    sync_frame_period_in_num_frames: u16,
     coded_resolution: Resolution,
 }
 
@@ -37,8 +44,9 @@ impl C2EncoderBackend for C2VaapiEncoder {
     type EncoderOptions = C2VaapiEncoderOptions;
 
     fn new(options: C2VaapiEncoderOptions) -> Result<Self, String> {
-        const VAAPI_WIDTH_ALIGN: u32 = 16;
-        const VAAPI_HEIGHT_ALIGN: u32 = 16;
+        if options.sync_frame_period_in_num_frames == 0 {
+            return Err("The sync frame period must be greater than 0".to_string());
+        }
 
         // TODO: Support alternative display paths
         let display = libva::Display::open().ok_or("Error opening LibVA display!".to_string())?;
@@ -46,12 +54,8 @@ impl C2EncoderBackend for C2VaapiEncoder {
             display: display,
             low_power: options.low_power,
             visible_resolution: options.visible_resolution.clone(),
-            // TODO: This really shouldn't be necessary, but for some reason minigbm gets the
-            // vertical alignment wrong when we omit it :(
-            coded_resolution: Resolution {
-                width: align_up(options.visible_resolution.width, VAAPI_WIDTH_ALIGN),
-                height: align_up(options.visible_resolution.height, VAAPI_HEIGHT_ALIGN),
-            },
+            sync_frame_period_in_num_frames: options.sync_frame_period_in_num_frames,
+            coded_resolution: options.visible_resolution.clone(),
         })
     }
 
@@ -66,6 +70,9 @@ impl C2EncoderBackend for C2VaapiEncoder {
                     self.display.clone(),
                     H264EncoderConfig {
                         resolution: self.visible_resolution.clone(),
+                        pred_structure: PredictionStructure::LowDelay {
+                            limit: self.sync_frame_period_in_num_frames,
+                        },
                         ..Default::default()
                     },
                     Fourcc::from(input_format),
@@ -81,6 +88,9 @@ impl C2EncoderBackend for C2VaapiEncoder {
                     self.display.clone(),
                     VP9EncoderConfig {
                         resolution: self.visible_resolution.clone(),
+                        pred_structure: PredictionStructure::LowDelay {
+                            limit: self.sync_frame_period_in_num_frames,
+                        },
                         ..Default::default()
                     },
                     Fourcc::from(input_format),
@@ -96,6 +106,9 @@ impl C2EncoderBackend for C2VaapiEncoder {
                     self.display.clone(),
                     AV1EncoderConfig {
                         resolution: self.visible_resolution.clone(),
+                        pred_structure: PredictionStructure::LowDelay {
+                            limit: self.sync_frame_period_in_num_frames,
+                        },
                         ..Default::default()
                     },
                     Fourcc::from(input_format),

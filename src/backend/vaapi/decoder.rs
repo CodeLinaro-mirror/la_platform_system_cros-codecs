@@ -241,6 +241,7 @@ impl<V: VideoFrame> VaapiBackend<V> {
             primaries: Default::default(),
             transfer: Default::default(),
             matrix: Default::default(),
+            linear: false,
         };
         let config = display
             .create_config(

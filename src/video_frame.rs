@@ -307,6 +307,19 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
 
     fn map_mut<'a>(&'a mut self) -> Result<Box<dyn WriteMapping<'a> + 'a>, String>;
 
+    // upcast(), and its companion downcast(), are designed to fudge the pixel format so that we
+    // can convert a frame between an 8-bit format and its 10-bit equivalent using the same
+    // underlying memory allocation. This is a hack used to support P010->NV12 bit depth
+    // subsampling in the circumstance that the HAL requests NV12 output frames but gives us a
+    // 10-bit stream.
+    fn upcast(&mut self) -> Result<(), String> {
+        Err("Upcasting is not supported for this type of VideoFrame".to_string())
+    }
+
+    fn downcast(&mut self) -> Result<(), String> {
+        Err("Downcasting is not supported for this type of VideoFrame".to_string())
+    }
+
     #[cfg(feature = "v4l2")]
     fn fill_v4l2_plane(&self, index: usize, plane: &mut v4l2_plane);
 

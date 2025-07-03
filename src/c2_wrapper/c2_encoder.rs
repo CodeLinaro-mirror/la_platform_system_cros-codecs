@@ -260,8 +260,7 @@ where
 
     fn new(
         input_fourcc: Fourcc,
-        // Note that the size of output_fourccs should only ever be 1 for encoders.
-        output_fourccs: Vec<Fourcc>,
+        output_fourcc: Fourcc,
         awaiting_job_event: Arc<EventFd>,
         error_cb: Arc<Mutex<dyn FnMut(C2Status) + Send + 'static>>,
         work_done_cb: Arc<Mutex<dyn FnMut(C2EncodeJob<V>) + Send + 'static>>,
@@ -271,10 +270,6 @@ where
         alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
         options: Self::Options,
     ) -> Result<Self, String> {
-        if output_fourccs.len() != 1 {
-            return Err("Expected exactly one output fourcc!".into());
-        }
-
         if DecodedFormat::from(input_fourcc) != REAL_INPUT_FORMAT {
             let mut conversion_support = false;
             for conversion in SUPPORTED_CONVERSION {
@@ -290,7 +285,7 @@ where
             }
         }
 
-        let encoded_format = EncodedFormat::from(output_fourccs[0]);
+        let encoded_format = EncodedFormat::from(output_fourcc);
         let mut backend = B::new(options)?;
         let (encoder, visible_resolution, coded_resolution) =
             backend.get_encoder(REAL_INPUT_FORMAT, encoded_format)?;
@@ -309,6 +304,7 @@ where
             primaries: Default::default(),
             transfer: Default::default(),
             matrix: Default::default(),
+            linear: true,
         });
 
         #[cfg(feature = "ubc")]
@@ -448,6 +444,10 @@ where
                     if job.bitrate != curr_bitrate
                         || new_framerate != self.current_tunings.framerate
                     {
+                        // TODO(b/389993558): Currently, it is problematic to accept a change in
+                        // framerate after creating the encoder because such a change may invalidate
+                        // the current sync frame interval. We need to figure out what to do (e.g.,
+                        // accept changing the sync frame interval after encoder creation).
                         self.current_tunings.rate_control =
                             RateControl::ConstantBitrate(job.bitrate);
                         self.current_tunings.framerate = new_framerate;

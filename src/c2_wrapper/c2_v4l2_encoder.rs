@@ -10,6 +10,7 @@ use crate::c2_wrapper::c2_encoder::C2EncoderBackend;
 use crate::encoder::stateful::h264::v4l2::V4L2StatefulH264Encoder;
 use crate::encoder::stateful::vp8::v4l2::V4L2StatefulVP8Encoder;
 use crate::encoder::stateful::vp9::v4l2::V4L2StatefulVP9Encoder;
+use crate::encoder::PredictionStructure;
 use crate::encoder::VideoEncoder;
 use crate::video_frame::V4l2VideoFrame;
 use crate::video_frame::VideoFrame;
@@ -31,10 +32,16 @@ fn v4l2_format_to_coded_size(format: &v4l2r::Format) -> Resolution {
 pub struct C2V4L2EncoderOptions {
     pub output_fourcc: Fourcc,
     pub visible_resolution: Resolution,
+    /// How often to produce a "sync frame."
+    ///
+    /// Refer to [`CodedBitstreamBuffer::is_sync_frame`] for details on what a "sync frame" is. This
+    /// value must be greater than 0.
+    pub sync_frame_period_in_num_frames: u16,
 }
 
 pub struct C2V4L2Encoder {
     visible_resolution: Resolution,
+    sync_frame_period_in_num_frames: u16,
     device: Arc<Device>,
 }
 
@@ -43,11 +50,18 @@ impl C2EncoderBackend for C2V4L2Encoder {
 
     fn new(options: C2V4L2EncoderOptions) -> Result<Self, String> {
         let pixel_format = v4l2r::PixelFormat::from_u32(u32::from(options.output_fourcc));
+        if options.sync_frame_period_in_num_frames == 0 {
+            return Err("The sync frame period must be greater than 0".to_string());
+        }
         let device = find_device_with_capture(pixel_format)
             .ok_or("Could not find V4L2 device!".to_string())?;
         let device = Device::open(&device, DeviceConfig::new().non_blocking_dqbuf())
             .map_err(|err| format!("Error opening V4L2 device! {:?}", err))?;
-        Ok(Self { visible_resolution: options.visible_resolution, device: Arc::new(device) })
+        Ok(Self {
+            visible_resolution: options.visible_resolution,
+            sync_frame_period_in_num_frames: options.sync_frame_period_in_num_frames,
+            device: Arc::new(device),
+        })
     }
 
     fn get_encoder<V: VideoFrame>(
@@ -62,6 +76,9 @@ impl C2EncoderBackend for C2V4L2Encoder {
                     MmapingCapture,
                     crate::encoder::h264::EncoderConfig {
                         resolution: self.visible_resolution.clone(),
+                        pred_structure: PredictionStructure::LowDelay {
+                            limit: self.sync_frame_period_in_num_frames,
+                        },
                         ..Default::default()
                     },
                     Fourcc::from(input_format),

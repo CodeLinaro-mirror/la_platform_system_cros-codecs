@@ -299,7 +299,7 @@ fn main() {
     #[cfg(feature = "v4l2")]
     let mut encoder: C2Wrapper<_, C2EncoderWorker<_, C2V4L2Encoder>> = C2Wrapper::new(
         input_fourcc,
-        vec![output_fourcc],
+        output_fourcc,
         error_cb,
         work_done_cb,
         aux_framepool_hint_cb,
@@ -307,12 +307,13 @@ fn main() {
         C2V4L2EncoderOptions {
             output_fourcc,
             visible_resolution: Resolution { width: args.width, height: args.height },
+            sync_frame_period_in_num_frames: args.sync_frame_period,
         },
     );
     #[cfg(feature = "vaapi")]
     let mut encoder: C2Wrapper<_, C2EncoderWorker<_, C2VaapiEncoder>> = C2Wrapper::new(
         input_fourcc,
-        vec![output_fourcc],
+        output_fourcc,
         error_cb,
         work_done_cb,
         aux_framepool_hint_cb,
@@ -320,6 +321,7 @@ fn main() {
         C2VaapiEncoderOptions {
             low_power: args.low_power,
             visible_resolution: Resolution { width: args.width, height: args.height },
+            sync_frame_period_in_num_frames: args.sync_frame_period,
         },
     );
 
@@ -344,6 +346,7 @@ fn main() {
         primaries: Default::default(),
         transfer: Default::default(),
         matrix: Default::default(),
+        linear: Default::default(),
     });
 
     let mut timestamp: u64 = 0;

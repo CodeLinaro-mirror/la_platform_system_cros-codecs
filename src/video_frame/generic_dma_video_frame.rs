@@ -23,7 +23,9 @@ use std::sync::atomic::{fence, Ordering};
 use std::sync::Arc;
 
 use crate::image_processing::detile_y_tile;
+use crate::video_frame::align_up;
 use crate::video_frame::{ReadMapping, VideoFrame, WriteMapping};
+use crate::video_frame::{UV_PLANE, Y_PLANE};
 #[cfg(feature = "vaapi")]
 use crate::DecodedFormat;
 use crate::{Fourcc, FrameLayout, Resolution};
@@ -563,6 +565,31 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> VideoFrame for GenericDma
 
     fn map_mut<'a>(&'a mut self) -> Result<Box<dyn WriteMapping<'a> + 'a>, String> {
         Ok(Box::new(self.map_helper(true)?))
+    }
+
+    fn upcast(&mut self) -> Result<(), String> {
+        if self.fourcc() != Fourcc::from(b"NV12") {
+            return Err("Upcasting is currently only supported for NV12->P010".to_string());
+        }
+
+        let pitches = self.get_plane_pitch();
+        if (self.resolution().width as usize) * 2 > pitches[Y_PLANE]
+            || (align_up(self.resolution().width, 2) as usize) * 2 > pitches[UV_PLANE]
+        {
+            return Err("Insufficient overallocation for upcasting".to_string());
+        }
+
+        self.layout.format = (Fourcc::from(b"P010"), self.layout.format.1);
+        Ok(())
+    }
+
+    fn downcast(&mut self) -> Result<(), String> {
+        if self.fourcc() != Fourcc::from(b"P010") {
+            return Err("Downcasting is currently only supported for P010->NV12".to_string());
+        }
+
+        self.layout.format = (Fourcc::from(b"NV12"), self.layout.format.1);
+        Ok(())
     }
 
     #[cfg(feature = "v4l2")]
