@@ -370,10 +370,7 @@ impl<'a> Drop for DmaMapping<'a> {
                 _mm_mfence();
 
                 for (addr, len) in zip(self.plane_addrs.iter(), self.lens.iter()) {
-                    // TODO: We shouldn't actually have to flush every address, we should just
-                    // flush the address at the beginning of each cache line. But, during testing
-                    // this caused a race condition.
-                    for offset in 0..*len {
+                    for offset in (0..*len).step_by(64) {
                         _mm_clflush((addr.as_ptr()).offset(offset as isize));
                     }
                 }
