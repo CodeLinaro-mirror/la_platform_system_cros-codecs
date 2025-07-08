@@ -184,6 +184,7 @@ impl<'a> Drop for GbmMapping<'a> {
 pub struct GbmVideoFrame {
     fourcc: Fourcc,
     resolution: Resolution,
+    coded_resolution: Resolution,
     bo: Vec<*mut gbm_bo>,
     // This reference is just to create a lifetime constraint. We don't want someone to close the
     // device before free'ing up all allocated VideoFrames. We keep it optional just so that we can
@@ -247,6 +248,7 @@ impl GbmVideoFrame {
                 size: self.resolution(),
                 planes: planes,
             },
+            self.coded_resolution.clone(),
         )
     }
 }
@@ -255,7 +257,7 @@ impl GbmVideoFrame {
 pub struct GbmExternalBufferDescriptor {
     fourcc: Fourcc,
     modifier: u64,
-    resolution: Resolution,
+    coded_resolution: Resolution,
     pitches: Vec<usize>,
     offsets: Vec<usize>,
     // We use a proper File object here to correctly manage the lifetimes of the exported FDs.
@@ -308,11 +310,10 @@ impl ExternalBufferDescriptor for GbmExternalBufferDescriptor {
             Default::default(),
             Default::default(),
         ];
-        let resolution = self.resolution;
         let ret = VADRMPRIMESurfaceDescriptor {
             fourcc: u32::from(self.fourcc),
-            width: resolution.width,
-            height: resolution.height,
+            width: self.coded_resolution.width,
+            height: self.coded_resolution.height,
             num_objects: 1,
             objects,
             num_layers: 1,
@@ -432,7 +433,7 @@ impl VideoFrame for GbmVideoFrame {
         let export_descriptor = vec![GbmExternalBufferDescriptor {
             fourcc: self.fourcc.clone(),
             modifier: self.modifier(),
-            resolution: self.resolution(),
+            coded_resolution: self.coded_resolution.clone(),
             pitches: self.get_plane_pitch(),
             offsets: self.get_plane_offset(),
             // SAFETY: gbm_bo_get_fd returns a new, owned FD every time it is called, so this should
@@ -444,8 +445,8 @@ impl VideoFrame for GbmVideoFrame {
             .create_surfaces(
                 rt_format,
                 Some(u32::from(self.fourcc)),
-                self.resolution().width,
-                self.resolution().height,
+                self.coded_resolution.width,
+                self.coded_resolution.height,
                 Some(UsageHint::USAGE_HINT_DECODER),
                 export_descriptor,
             )
@@ -510,6 +511,7 @@ impl GbmDevice {
         let mut ret = GbmVideoFrame {
             fourcc: fourcc,
             resolution: visible_resolution,
+            coded_resolution: coded_resolution.clone(),
             bo: vec![],
             _device: Some(Arc::clone(&self)),
             #[cfg(feature = "v4l2")]
@@ -653,7 +655,8 @@ impl GbmDevice {
     ) -> Result<GbmVideoFrame, String> {
         let mut ret = GbmVideoFrame {
             fourcc: fourcc,
-            resolution: resolution,
+            resolution: resolution.clone(),
+            coded_resolution: resolution,
             bo: vec![],
             export_handles: vec![],
             _device: Some(Arc::clone(&self)),
@@ -744,6 +747,7 @@ impl GbmDevice {
             _device: Some(Arc::clone(&self)),
             fourcc: Fourcc::from(descriptor.fourcc),
             resolution: Resolution { width: descriptor.width, height: descriptor.height },
+            coded_resolution: Resolution { width: descriptor.width, height: descriptor.height },
             bo: vec![],
         };
 
