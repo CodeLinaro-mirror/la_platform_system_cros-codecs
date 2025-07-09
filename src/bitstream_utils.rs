@@ -128,7 +128,7 @@ impl<'a> BitReader<'a> {
             .read_bits::<u32>(num_bits)?
             .try_into()
             .map_err(|_| ReadBitsError::ConversionFailed.to_string())?;
-        if out >> (num_bits - 1) != 0 {
+        if num_bits != 0 && out >> (num_bits - 1) != 0 {
             out |= -1i32 ^ ((1 << num_bits) - 1);
         }
 
