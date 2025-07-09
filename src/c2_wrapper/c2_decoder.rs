@@ -107,7 +107,7 @@ where
     auxiliary_frame_pool: Option<FramePool<InternalAuxiliaryVideoFrame>>,
     error_cb: Arc<Mutex<dyn FnMut(C2Status) + Send + 'static>>,
     work_done_cb: Arc<Mutex<dyn FnMut(C2DecodeJob<V>) + Send + 'static>>,
-    framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) + Send + 'static>>,
+    framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
     alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
     work_queue: Arc<Mutex<VecDeque<C2DecodeJob<V>>>>,
     state: Arc<(Mutex<C2State>, Condvar)>,
@@ -305,7 +305,8 @@ where
                                 }
                             }
 
-                            (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
+                            self.client_linear_modifier |=
+                                (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
 
                             self.scratch_frame = None;
 
@@ -358,7 +359,7 @@ where
                             // Converting decoders always need linear buffers since the conversion
                             // is performed by the CPU.
                             stream_info.linear = true;
-                            (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
+                            let _ = (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
                             self.auxiliary_frame_pool.as_mut().unwrap().resize(&stream_info);
                             // Retry the frame that caused the format change.
                             self.awaiting_job_event.write(1).unwrap();
@@ -395,38 +396,16 @@ where
         work_done_cb: Arc<Mutex<dyn FnMut(C2DecodeJob<V>) + Send + 'static>>,
         work_queue: Arc<Mutex<VecDeque<C2DecodeJob<V>>>>,
         state: Arc<(Mutex<C2State>, Condvar)>,
-        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) + Send + 'static>>,
+        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
         alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
         options: Self::Options,
     ) -> Result<Self, String> {
         let mut backend = B::new(options)?;
         let backend_fourccs = backend.supported_output_formats(input_fourcc)?;
         let decoder_modifier = backend.modifier();
-        let mut client_linear_modifier = false;
+        let client_linear_modifier = false;
 
         let (auxiliary_frame_pool, decoder) = if backend_fourccs.contains(&output_fourcc) {
-            // Perform a test alloc to determine what DRM modifiers the client expects of us.
-            // 256x256 was chosen because it was thought to maximize compatibility with various
-            // alignment constraints.
-            (*framepool_hint_cb.lock().unwrap())(StreamInfo {
-                format: DecodedFormat::from(output_fourcc),
-                coded_resolution: Resolution { width: 256, height: 256 },
-                display_resolution: Resolution { width: 256, height: 256 },
-                min_num_frames: 1,
-                range: Default::default(),
-                primaries: Default::default(),
-                transfer: Default::default(),
-                matrix: Default::default(),
-                // We need to set this to false to have any hope of importing the DMA buffers
-                // directly.
-                linear: false,
-            });
-            let test_alloc = (*alloc_cb.lock().unwrap())()
-                .ok_or("Failed to perform test allocation!".to_string())?;
-            // If we still get linear buffers back even though we specifically requested buffers
-            // optimized for import, then that means the client wants linear buffers.
-            client_linear_modifier = test_alloc.modifier() == DrmModifier::Linear.into();
-
             (
                 None,
                 C2Decoder::ImportingDecoder(

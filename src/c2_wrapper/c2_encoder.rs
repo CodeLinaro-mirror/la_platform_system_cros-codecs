@@ -266,7 +266,7 @@ where
         work_done_cb: Arc<Mutex<dyn FnMut(C2EncodeJob<V>) + Send + 'static>>,
         work_queue: Arc<Mutex<VecDeque<C2EncodeJob<V>>>>,
         state: Arc<(Mutex<C2State>, Condvar)>,
-        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) + Send + 'static>>,
+        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
         alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
         options: Self::Options,
     ) -> Result<Self, String> {
@@ -289,7 +289,7 @@ where
         let mut backend = B::new(options)?;
         let (encoder, visible_resolution, coded_resolution) =
             backend.get_encoder(REAL_INPUT_FORMAT, encoded_format)?;
-        (*framepool_hint_cb.lock().unwrap())(StreamInfo {
+        let _ = (*framepool_hint_cb.lock().unwrap())(StreamInfo {
             format: REAL_INPUT_FORMAT,
             coded_resolution: coded_resolution.clone(),
             display_resolution: visible_resolution.clone(),

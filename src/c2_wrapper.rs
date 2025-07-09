@@ -204,7 +204,7 @@ where
         work_done_cb: Arc<Mutex<dyn FnMut(J) + Send + 'static>>,
         work_queue: Arc<Mutex<VecDeque<J>>>,
         state: Arc<(Mutex<C2State>, Condvar)>,
-        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) + Send + 'static>>,
+        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
         alloc_cb: Arc<Mutex<dyn FnMut() -> Option<<J as Job>::Frame> + Send + 'static>>,
         options: Self::Options,
     ) -> Result<Self, String>
@@ -250,7 +250,7 @@ where
         output_fourcc: Fourcc,
         error_cb: impl FnMut(C2Status) + Send + 'static,
         work_done_cb: impl FnMut(J) + Send + 'static,
-        framepool_hint_cb: impl FnMut(StreamInfo) + Send + 'static,
+        framepool_hint_cb: impl FnMut(StreamInfo) -> bool + Send + 'static,
         alloc_cb: impl FnMut() -> Option<<J as Job>::Frame> + Send + 'static,
         options: <W as C2Worker<J>>::Options,
     ) -> Self {

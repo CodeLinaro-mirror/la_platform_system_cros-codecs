@@ -246,6 +246,8 @@ fn main() {
     let aux_framepool_ = aux_framepool.clone();
     let aux_framepool_hint_cb = move |stream_info: StreamInfo| {
         (*aux_framepool_.lock().unwrap()).resize(&stream_info);
+        // Encoders generally always use linear buffers.
+        true
     };
 
     let alloc_cb = move || (*aux_framepool.lock().unwrap()).alloc();
