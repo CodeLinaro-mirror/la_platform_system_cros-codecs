@@ -85,7 +85,8 @@ impl Default for Tunings {
 pub struct FrameMetadata {
     pub timestamp: u64,
     pub layout: FrameLayout,
-    pub force_keyframe: bool,
+    /// Refer to [`CodedBitstreamBuffer::is_sync_frame`] for what a "sync frame" is.
+    pub force_sync_frame: bool,
 }
 
 /// Encoder's coded output with contained frame.

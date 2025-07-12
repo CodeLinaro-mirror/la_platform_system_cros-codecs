@@ -126,7 +126,7 @@ where
         }
 
         let force_kf =
-            request.header.frame_type == FrameType::KeyFrame || request.input_meta.force_keyframe;
+            request.header.frame_type == FrameType::KeyFrame || request.input_meta.force_sync_frame;
 
         let ref_flags = VP9EncRefFlags::new(
             // Force keyframe if requested

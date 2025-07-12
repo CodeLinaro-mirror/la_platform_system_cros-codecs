@@ -466,14 +466,13 @@ where
                         }
                     };
 
+                    let request_sync_frame = job.is_sync_frame;
                     #[cfg(feature = "ubc")]
                     {
-                        // TODO: Add a field to the job for "force keyframe" instead of just
-                        // hard-coding it to false.
                         let qp = self.bitrate_controller.get_qp(
                             self.current_tunings.min_quality,
                             self.current_tunings.max_quality,
-                            false,
+                            request_sync_frame,
                         );
                         self.encoder.tune(Tunings {
                             rate_control: RateControl::ConstantQuality(qp),
@@ -486,7 +485,7 @@ where
                     let meta = FrameMetadata {
                         timestamp: timestamp,
                         layout: Default::default(),
-                        force_keyframe: false,
+                        force_sync_frame: request_sync_frame,
                     };
                     #[cfg(feature = "vaapi")]
                     let encode_result = self.encoder.encode(meta, frame);
