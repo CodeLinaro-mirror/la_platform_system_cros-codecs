@@ -216,6 +216,8 @@ pub fn fourcc_for_v4l2_stateless(fourcc: Fourcc) -> Result<Fourcc, String> {
 pub enum DecodedFormat {
     /// ARGB interleaved, 8 bits per sample.
     AR24,
+    /// ABGR interleaved, 8 bits per sample.
+    AB24,
     /// Y, U and V planes, 4:2:0 sampling, 8 bits per sample.
     I420,
     /// One Y and one interleaved UV plane, 4:2:0 sampling, 8 bits per sample.
@@ -255,6 +257,7 @@ impl FromStr for DecodedFormat {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "ar24" | "AR24" => Ok(DecodedFormat::AR24),
+            "ab24" | "AB24" => Ok(DecodedFormat::AB24),
             "i420" | "I420" => Ok(DecodedFormat::I420),
             "i422" | "I422" => Ok(DecodedFormat::I422),
             "i444" | "I444" => Ok(DecodedFormat::I444),
@@ -270,8 +273,8 @@ impl FromStr for DecodedFormat {
             "p010" | "P010" => Ok(DecodedFormat::P010),
             "yv12" | "YV12" => Ok(DecodedFormat::YV12),
             _ => Err("unrecognized output format. \
-                Valid values: ar24, i420, nv12, i422, i444, i010, i012, i210, i212, i410, i412, \
-                mm21, mt2t, p010, yv12"),
+                Valid values: ar24, ab24, i420, nv12, i422, i444, i010, i012, i210, i212, i410, \
+                i412, mm21, mt2t, p010, yv12"),
         }
     }
 }
@@ -280,6 +283,7 @@ impl From<Fourcc> for DecodedFormat {
     fn from(fourcc: Fourcc) -> DecodedFormat {
         match fourcc.to_string().as_str() {
             "AR24" => DecodedFormat::AR24,
+            "AB24" => DecodedFormat::AB24,
             "I420" => DecodedFormat::I420,
             "NV12" | "NM12" => DecodedFormat::NV12,
             "MM21" => DecodedFormat::MM21,
@@ -295,6 +299,7 @@ impl From<DecodedFormat> for Fourcc {
     fn from(format: DecodedFormat) -> Fourcc {
         match format {
             DecodedFormat::AR24 => Fourcc::from(b"AR24"),
+            DecodedFormat::AB24 => Fourcc::from(b"AB24"),
             DecodedFormat::I420 => Fourcc::from(b"I420"),
             DecodedFormat::NV12 => Fourcc::from(b"NV12"),
             DecodedFormat::MM21 => Fourcc::from(b"MM21"),
@@ -425,6 +430,7 @@ pub fn get_format_bit_depth(format: DecodedFormat) -> usize {
     match format {
         DecodedFormat::MM21
         | DecodedFormat::AR24
+        | DecodedFormat::AB24
         | DecodedFormat::I420
         | DecodedFormat::NV12
         | DecodedFormat::I422

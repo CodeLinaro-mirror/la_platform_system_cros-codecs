@@ -140,7 +140,8 @@ fn test_i420_to_nv12_perf() {
     assert_eq!(test_output, *test_expected_output);
 }
 
-fn test_argb_to_nv12_perf() {
+fn test_abgr_to_nv12_perf() {
+    // TODO(b/389993558): Make this a .abgr file instead.
     let test_input = include_bytes!("../src/test_data/puppets-480x270_20230825.argb");
     let test_expected_output = include_bytes!("../src/test_data/puppets-480x270_20230825.nv12.yuv");
 
@@ -149,7 +150,7 @@ fn test_argb_to_nv12_perf() {
 
     let start_time = Instant::now();
     for _cycle in 0..K_NUMBER_OF_TEST_CYCLES {
-        argb_to_nv12(
+        abgr_to_nv12(
             test_input.as_slice(),
             K_WIDTH * 4,
             test_y_output,
@@ -165,7 +166,7 @@ fn test_argb_to_nv12_perf() {
 
     let fps = K_NUMBER_OF_TEST_CYCLES as f64 / (duration_us / 1000000f64);
 
-    println!("ARGB to NV12 Perf Test Results");
+    println!("ABGR to NV12 Perf Test Results");
     println!("-----------------------------------");
     println!("Frames Decoded: {}", K_NUMBER_OF_TEST_CYCLES);
     println!("TotalDurationMs: {}", duration_us);
@@ -218,5 +219,5 @@ fn main() {
 
     test_nv12_to_i420_perf();
     test_i420_to_nv12_perf();
-    test_argb_to_nv12_perf();
+    test_abgr_to_nv12_perf();
 }
