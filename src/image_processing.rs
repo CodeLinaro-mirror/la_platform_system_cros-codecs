@@ -6,7 +6,7 @@ use std::cmp::min;
 
 use crate::utils::align_down;
 use crate::utils::align_up;
-use crate::video_frame::{VideoFrame, ARGB_PLANE, UV_PLANE, U_PLANE, V_PLANE, Y_PLANE};
+use crate::video_frame::{VideoFrame, ABGR_PLANE, UV_PLANE, U_PLANE, V_PLANE, Y_PLANE};
 use crate::DecodedFormat;
 
 use byteorder::ByteOrder;
@@ -23,22 +23,22 @@ pub const MM21_TILE_WIDTH: usize = 16;
 pub const MM21_TILE_HEIGHT: usize = 32;
 
 // Constants taken from LibYUV.
-// 8.8 fixed point conversions between ARGB and YUV
-const K_ARGB_TO_Y: [u8; 32] = [
-    25, 129, 66, 0, 25, 129, 66, 0, 25, 129, 66, 0, 25, 129, 66, 0, 25, 129, 66, 0, 25, 129, 66, 0,
-    25, 129, 66, 0, 25, 129, 66, 0,
+// 8.8 fixed point conversions between ABGR and YUV
+const K_ABGR_TO_Y: [u8; 32] = [
+    66, 129, 25, 0, 66, 129, 25, 0, 66, 129, 25, 0, 66, 129, 25, 0, 66, 129, 25, 0, 66, 129, 25, 0,
+    66, 129, 25, 0, 66, 129, 25, 0,
 ];
-const K_ARGB_TO_UV: [i8; 32] = [
-    -112, 74, 38, 0, 18, 94, -112, 0, -112, 74, 38, 0, 18, 94, -112, 0, -112, 74, 38, 0, 18, 94,
-    -112, 0, -112, 74, 38, 0, 18, 94, -112, 0,
+const K_ABGR_TO_UV: [i8; 32] = [
+    38, 74, -112, 0, -112, 94, 18, 0, 38, 74, -112, 0, -112, 94, 18, 0, 38, 74, -112, 0, -112, 94,
+    18, 0, 38, 74, -112, 0, -112, 94, 18, 0,
 ];
 
-/// Converts an ARGB row into an NV12 Y row. This algorithm was ported directly from LibYUV.
-// Safety: The caller, argb_to_nv12_y_row, must ensure that src_argb.len() == dst_y.len() * 4.
+/// Converts an ABGR row into an NV12 Y row. This algorithm was ported directly from LibYUV.
+// Safety: The caller, abgr_to_nv12_y_row, must ensure that src_abgr.len() == dst_y.len() * 4.
 // Note that _mm256_loadu_si256 has no alignment requirements, so the caller does not need to make
 // guarantees about pointer alignment.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-unsafe fn argb_to_nv12_y_row_simd(src_argb: &[u8], dst_y: &mut [u8]) -> usize {
+unsafe fn abgr_to_nv12_y_row_simd(src_abgr: &[u8], dst_y: &mut [u8]) -> usize {
     const kSimdWidth: usize = 32;
     // maddubs takes one unsigned and one signed vector, and unfortunately one of our coefficients
     // is 129, so those have to go into the unsigned vector. This means that our input data needs
@@ -50,36 +50,36 @@ unsafe fn argb_to_nv12_y_row_simd(src_argb: &[u8], dst_y: &mut [u8]) -> usize {
     // bitshift from 8.8 fixed point to regular 8-bit video would otherwise simply truncate our
     // signal.
     //
-    // TODO: We'll probably have to fix this if we need to support full swing ARGB video?
+    // TODO: We'll probably have to fix this if we need to support full swing ABGR video?
     const kSub128: [i8; 32] = [128; 32];
     const kAddY16: [u16; 16] = [0x7e80; 16];
     const kUnpermute: [u32; 8] = [0, 4, 1, 5, 2, 6, 3, 7];
 
-    debug_assert!(dst_y.len() * 4 == src_argb.len());
+    debug_assert!(dst_y.len() * 4 == src_abgr.len());
     let width = align_down(dst_y.len(), kSimdWidth);
-    let src_argb = src_argb.as_ptr();
+    let src_abgr = src_abgr.as_ptr();
     let dst_y = dst_y.as_mut_ptr();
 
     unsafe {
-        // SAFETY: K_ARGB_TO_Y, must be an array with 32 u8 elements. kSub128 must be an array with
+        // SAFETY: K_ABGR_TO_Y, must be an array with 32 u8 elements. kSub128 must be an array with
         // 32 i8 elements. kAddY16 must be an array with 16 u16 elements. kUnpermute must be an
         // array with 8 u32 elements.
-        debug_assert!(K_ARGB_TO_Y.len() == 32);
+        debug_assert!(K_ABGR_TO_Y.len() == 32);
         debug_assert!(kAddY16.len() == 16);
         debug_assert!(kSub128.len() == 32);
         debug_assert!(kUnpermute.len() == 8);
-        let argb_to_y = _mm256_loadu_si256(K_ARGB_TO_Y.as_ptr() as *const __m256i);
+        let abgr_to_y = _mm256_loadu_si256(K_ABGR_TO_Y.as_ptr() as *const __m256i);
         let sub128 = _mm256_loadu_si256(kSub128.as_ptr() as *const __m256i);
         let offset = _mm256_loadu_si256(kAddY16.as_ptr() as *const __m256i);
         let unpermute = _mm256_loadu_si256(kUnpermute.as_ptr() as *const __m256i);
         for i in (0..(width as isize)).step_by(32) {
             // Load input pixels.
-            // SAFETY: src_argb must be a valid pointer, and i * 4 through i * 4 + 128 must be
+            // SAFETY: src_abgr must be a valid pointer, and i * 4 through i * 4 + 128 must be
             // valid indices into the underlying slice.
-            let mut input1 = _mm256_loadu_si256(src_argb.offset(i * 4) as *const __m256i);
-            let mut input2 = _mm256_loadu_si256(src_argb.offset(i * 4 + 32) as *const __m256i);
-            let mut input3 = _mm256_loadu_si256(src_argb.offset(i * 4 + 64) as *const __m256i);
-            let mut input4 = _mm256_loadu_si256(src_argb.offset(i * 4 + 96) as *const __m256i);
+            let mut input1 = _mm256_loadu_si256(src_abgr.offset(i * 4) as *const __m256i);
+            let mut input2 = _mm256_loadu_si256(src_abgr.offset(i * 4 + 32) as *const __m256i);
+            let mut input3 = _mm256_loadu_si256(src_abgr.offset(i * 4 + 64) as *const __m256i);
+            let mut input4 = _mm256_loadu_si256(src_abgr.offset(i * 4 + 96) as *const __m256i);
 
             // Center data around 0.
             // SAFETY: These should actually always be safe if the CPU supports AVX2.
@@ -91,12 +91,12 @@ unsafe fn argb_to_nv12_y_row_simd(src_argb: &[u8], dst_y: &mut [u8]) -> usize {
             // Compute dot products.
             // SAFETY: These should actually always be safe if the CPU supports AVX2.
             let mut output1 = _mm256_hadd_epi16(
-                _mm256_maddubs_epi16(argb_to_y, input1),
-                _mm256_maddubs_epi16(argb_to_y, input2),
+                _mm256_maddubs_epi16(abgr_to_y, input1),
+                _mm256_maddubs_epi16(abgr_to_y, input2),
             );
             let mut output2 = _mm256_hadd_epi16(
-                _mm256_maddubs_epi16(argb_to_y, input3),
-                _mm256_maddubs_epi16(argb_to_y, input4),
+                _mm256_maddubs_epi16(abgr_to_y, input3),
+                _mm256_maddubs_epi16(abgr_to_y, input4),
             );
 
             // Add offset and then bitshift back down to 8-bit.
@@ -119,53 +119,53 @@ unsafe fn argb_to_nv12_y_row_simd(src_argb: &[u8], dst_y: &mut [u8]) -> usize {
     width
 }
 
-// Safety: The caller, argb_to_nv12_uv_row, must ensure that src_argb.len() == dst_uv.len() * 4.
+// Safety: The caller, abgr_to_nv12_uv_row, must ensure that src_abgr.len() == dst_uv.len() * 4.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-unsafe fn argb_to_nv12_y_row_simd(src_argb: &[u8], dst_y: &mut [u8]) -> usize {
+unsafe fn abgr_to_nv12_y_row_simd(src_abgr: &[u8], dst_y: &mut [u8]) -> usize {
     const kSimdWidth: usize = 16;
     const kZero: [u16; 8] = [0; 8];
     const kAddY16: [u16; 8] = [0x1080; 8];
 
-    debug_assert!(dst_y.len() * 4 == src_argb.len());
+    debug_assert!(dst_y.len() * 4 == src_abgr.len());
     let width = align_down(dst_y.len(), kSimdWidth);
-    let src_argb = src_argb.as_ptr();
+    let src_abgr = src_abgr.as_ptr();
     let dst_y = dst_y.as_mut_ptr();
 
     unsafe {
-        // SAFETY: kZero must be an array of 8 u16 elements. K_ARGB_TO_Y must be an array with at
+        // SAFETY: kZero must be an array of 8 u16 elements. K_ABGR_TO_Y must be an array with at
         // least 8 u8 elements. kAddY16 must be an array of 8 u16 elements.
-        debug_assert!(K_ARGB_TO_Y.len() >= 8);
+        debug_assert!(K_ABGR_TO_Y.len() >= 8);
         debug_assert!(kAddY16.len() == 8);
         debug_assert!(kZero.len() == 8);
         let zero = vld1q_u16(kZero.as_ptr());
-        let argb_to_y = vld1_u8(K_ARGB_TO_Y.as_ptr());
+        let abgr_to_y = vld1_u8(K_ABGR_TO_Y.as_ptr());
         let offset = vld1q_u16(kAddY16.as_ptr());
         for i in (0..(width as isize)).step_by(16) {
-            // SAFETY: src_argb must be a valid pointer, and i * 4 through i * 4 + 64 must be
+            // SAFETY: src_abgr must be a valid pointer, and i * 4 through i * 4 + 64 must be
             // valid indices into the underlying slice.
-            let input1 = vld1_u8_x4(src_argb.offset(i * 4));
-            let input2 = vld1_u8_x4(src_argb.offset(i * 4 + 32));
+            let input1 = vld1_u8_x4(src_abgr.offset(i * 4));
+            let input2 = vld1_u8_x4(src_abgr.offset(i * 4 + 32));
 
             // Compute the dot products.
             // SAFETY: These should actually always be safe if the CPU supports neon.
             let output1 = vpaddq_u16(
                 vpaddq_u16(
-                    vmlal_u8(zero, input1.0, argb_to_y),
-                    vmlal_u8(zero, input1.1, argb_to_y),
+                    vmlal_u8(zero, input1.0, abgr_to_y),
+                    vmlal_u8(zero, input1.1, abgr_to_y),
                 ),
                 vpaddq_u16(
-                    vmlal_u8(zero, input1.2, argb_to_y),
-                    vmlal_u8(zero, input1.3, argb_to_y),
+                    vmlal_u8(zero, input1.2, abgr_to_y),
+                    vmlal_u8(zero, input1.3, abgr_to_y),
                 ),
             );
             let output2 = vpaddq_u16(
                 vpaddq_u16(
-                    vmlal_u8(zero, input2.0, argb_to_y),
-                    vmlal_u8(zero, input2.1, argb_to_y),
+                    vmlal_u8(zero, input2.0, abgr_to_y),
+                    vmlal_u8(zero, input2.1, abgr_to_y),
                 ),
                 vpaddq_u16(
-                    vmlal_u8(zero, input2.2, argb_to_y),
-                    vmlal_u8(zero, input2.3, argb_to_y),
+                    vmlal_u8(zero, input2.2, abgr_to_y),
+                    vmlal_u8(zero, input2.3, abgr_to_y),
                 ),
             );
 
@@ -186,41 +186,41 @@ unsafe fn argb_to_nv12_y_row_simd(src_argb: &[u8], dst_y: &mut [u8]) -> usize {
     width
 }
 
-// Safety: The caller must ensure that src_argb.len() == dst_y.len() * 4.
-unsafe fn argb_to_nv12_y_row(mut src_argb: &[u8], mut dst_y: &mut [u8]) {
-    debug_assert!(src_argb.len() == dst_y.len() * 4);
+// Safety: The caller must ensure that src_abgr.len() == dst_y.len() * 4.
+unsafe fn abgr_to_nv12_y_row(mut src_abgr: &[u8], mut dst_y: &mut [u8]) {
+    debug_assert!(src_abgr.len() == dst_y.len() * 4);
 
     #[cfg(any(
         all(target_arch = "x86_64", target_feature = "avx2"),
         all(target_arch = "aarch64", target_feature = "neon")
     ))]
     {
-        // SAFETY: The caller, argb_to_nv12, validates the stride and width parameters.
-        let aligned_width = unsafe { argb_to_nv12_y_row_simd(src_argb, dst_y) };
-        src_argb = &src_argb[(aligned_width * 4)..];
+        // SAFETY: The caller, abgr_to_nv12, validates the stride and width parameters.
+        let aligned_width = unsafe { abgr_to_nv12_y_row_simd(src_abgr, dst_y) };
+        src_abgr = &src_abgr[(aligned_width * 4)..];
         dst_y = &mut dst_y[aligned_width..];
     }
 
     for i in 0..(dst_y.len()) {
-        let b = src_argb[i * 4] as u16;
-        let g = src_argb[i * 4 + 1] as u16;
-        let r = src_argb[i * 4 + 2] as u16;
-        let a = src_argb[i * 4 + 3] as u16;
-        dst_y[i] = (((K_ARGB_TO_Y[0] as u16 * b
-            + K_ARGB_TO_Y[1] as u16 * g
-            + K_ARGB_TO_Y[2] as u16 * r
-            + K_ARGB_TO_Y[3] as u16 * a)
+        let b = src_abgr[i * 4] as u16;
+        let g = src_abgr[i * 4 + 1] as u16;
+        let r = src_abgr[i * 4 + 2] as u16;
+        let a = src_abgr[i * 4 + 3] as u16;
+        dst_y[i] = (((K_ABGR_TO_Y[0] as u16 * b
+            + K_ABGR_TO_Y[1] as u16 * g
+            + K_ABGR_TO_Y[2] as u16 * r
+            + K_ABGR_TO_Y[3] as u16 * a)
             >> 8)
             + 16) as u8;
     }
 }
 
-/// Converts an ARGB row into an NV12 UV row.
-// Safety: The caller, argb_to_nv12_y_row, must ensure that src_argb.len() == dst_y.len() * 4.
+/// Converts an ABGR row into an NV12 UV row.
+// Safety: The caller, abgr_to_nv12_y_row, must ensure that src_abgr.len() == dst_y.len() * 4.
 // Note that _mm256_loadu_si256 has no alignment requirements, so the caller does not need to make
 // guarantees about pointer alignment.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-unsafe fn argb_to_nv12_uv_row_simd(src_argb: &[u8], dst_uv: &mut [u8]) -> usize {
+unsafe fn abgr_to_nv12_uv_row_simd(src_abgr: &[u8], dst_uv: &mut [u8]) -> usize {
     let kSimdWidth: usize = 32;
 
     const kGatherIndices1: [u32; 8] = [0, 0, 8, 8, 64, 64, 72, 72];
@@ -229,21 +229,21 @@ unsafe fn argb_to_nv12_uv_row_simd(src_argb: &[u8], dst_uv: &mut [u8]) -> usize 
     const kGatherIndices4: [u32; 8] = [48, 48, 56, 56, 112, 112, 120, 120];
     const kAdd128: [i16; 16] = [0x8080; 16];
 
-    debug_assert!(dst_uv.len() * 4 == src_argb.len());
+    debug_assert!(dst_uv.len() * 4 == src_abgr.len());
     let width = align_down(dst_uv.len(), kSimdWidth);
-    let src_argb = src_argb.as_ptr();
+    let src_abgr = src_abgr.as_ptr();
     let dst_uv = dst_uv.as_mut_ptr();
 
     unsafe {
-        // SAFETY: K_ARGB_TO_UV must be an array of 32 i8 elements. kGatherIndices* must be arrays
+        // SAFETY: K_ABGR_TO_UV must be an array of 32 i8 elements. kGatherIndices* must be arrays
         // of 8 u32 elements. kAdd128 must be an array of 16 i16 elements.
-        debug_assert!(K_ARGB_TO_UV.len() == 32);
+        debug_assert!(K_ABGR_TO_UV.len() == 32);
         debug_assert!(kAdd128.len() == 16);
         debug_assert!(kGatherIndices1.len() == 8);
         debug_assert!(kGatherIndices2.len() == 8);
         debug_assert!(kGatherIndices3.len() == 8);
         debug_assert!(kGatherIndices4.len() == 8);
-        let argb_to_uv = _mm256_loadu_si256(K_ARGB_TO_UV.as_ptr() as *const __m256i);
+        let abgr_to_uv = _mm256_loadu_si256(K_ABGR_TO_UV.as_ptr() as *const __m256i);
         let gather1 = _mm256_loadu_si256(kGatherIndices1.as_ptr() as *const __m256i);
         let gather2 = _mm256_loadu_si256(kGatherIndices2.as_ptr() as *const __m256i);
         let gather3 = _mm256_loadu_si256(kGatherIndices3.as_ptr() as *const __m256i);
@@ -251,27 +251,27 @@ unsafe fn argb_to_nv12_uv_row_simd(src_argb: &[u8], dst_uv: &mut [u8]) -> usize 
         let add128 = _mm256_loadu_si256(kAdd128.as_ptr() as *const __m256i);
         for i in (0..(width as isize)).step_by(32) {
             // Load input pixels. Rust doesn't have load with stride intrinsics, so we have to use
-            // "gather" in order to subsample our ARGB plane. Since we're already using gather, we
+            // "gather" in order to subsample our ABGR plane. Since we're already using gather, we
             // can manipulate the indices in such a way that the downstream swizzling instructions
             // like hadd and pack actually result in the output vector bytes being in the correct
             // order.
-            // SAFETY: src_argb must be a valid pointer, and i * 4 through i * 4 + 124 must be
+            // SAFETY: src_abgr must be a valid pointer, and i * 4 through i * 4 + 124 must be
             // valid indices into the underlying slice. No index in the gather* indices must exceed
             // 120.
-            let input1 = _mm256_i32gather_epi32(src_argb.offset(i * 4) as *const i32, gather1, 1);
-            let input2 = _mm256_i32gather_epi32(src_argb.offset(i * 4) as *const i32, gather2, 1);
-            let input3 = _mm256_i32gather_epi32(src_argb.offset(i * 4) as *const i32, gather3, 1);
-            let input4 = _mm256_i32gather_epi32(src_argb.offset(i * 4) as *const i32, gather4, 1);
+            let input1 = _mm256_i32gather_epi32(src_abgr.offset(i * 4) as *const i32, gather1, 1);
+            let input2 = _mm256_i32gather_epi32(src_abgr.offset(i * 4) as *const i32, gather2, 1);
+            let input3 = _mm256_i32gather_epi32(src_abgr.offset(i * 4) as *const i32, gather3, 1);
+            let input4 = _mm256_i32gather_epi32(src_abgr.offset(i * 4) as *const i32, gather4, 1);
 
             // Compute dot products.
             // SAFETY: These should actually always be safe if the CPU supports AVX2.
             let mut output1 = _mm256_hadd_epi16(
-                _mm256_maddubs_epi16(input1, argb_to_uv),
-                _mm256_maddubs_epi16(input2, argb_to_uv),
+                _mm256_maddubs_epi16(input1, abgr_to_uv),
+                _mm256_maddubs_epi16(input2, abgr_to_uv),
             );
             let mut output2 = _mm256_hadd_epi16(
-                _mm256_maddubs_epi16(input3, argb_to_uv),
-                _mm256_maddubs_epi16(input4, argb_to_uv),
+                _mm256_maddubs_epi16(input3, abgr_to_uv),
+                _mm256_maddubs_epi16(input4, abgr_to_uv),
             );
 
             // Add offset and then bitshift back down to 8-bit.
@@ -293,57 +293,57 @@ unsafe fn argb_to_nv12_uv_row_simd(src_argb: &[u8], dst_uv: &mut [u8]) -> usize 
     width
 }
 
-// Safety: The caller, argb_to_nv12_uv_row, must ensure that src_argb.len() == dst_y.len() * 4.
+// Safety: The caller, abgr_to_nv12_uv_row, must ensure that src_abgr.len() == dst_y.len() * 4.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-unsafe fn argb_to_nv12_uv_row_simd(src_argb: &[u8], dst_uv: &mut [u8]) -> usize {
+unsafe fn abgr_to_nv12_uv_row_simd(src_abgr: &[u8], dst_uv: &mut [u8]) -> usize {
     let kSimdWidth: usize = 16;
 
     const kZero: [u16; 8] = [0; 8];
     const kAdd128: [i16; 8] = [0x8080; 8];
 
-    debug_assert!(dst_uv.len() * 4 == src_argb.len());
+    debug_assert!(dst_uv.len() * 4 == src_abgr.len());
     let width = align_down(dst_uv.len(), kSimdWidth);
-    let src_argb = src_argb.as_ptr();
+    let src_abgr = src_abgr.as_ptr();
     let dst_uv = dst_uv.as_mut_ptr();
 
     unsafe {
-        // SAFETY: kZero must be an array of 8 u16 elements. K_ARGB_TO_UV must be an array with
+        // SAFETY: kZero must be an array of 8 u16 elements. K_ABGR_TO_UV must be an array with
         // at least 8 u8 elements. kAdd128 must be an array of 8 i16 elements.
-        debug_assert!(K_ARGB_TO_UV.len() >= 8);
+        debug_assert!(K_ABGR_TO_UV.len() >= 8);
         debug_assert!(kAdd128.len() == 8);
         debug_assert!(kZero.len() == 8);
         let zero = vld1q_u16(kZero.as_ptr());
-        let argb_to_u =
-            vmovl_s8(vreinterpret_s8_u32(vld1_dup_u32(K_ARGB_TO_UV.as_ptr() as *const u32)));
-        let argb_to_v = vmovl_s8(vreinterpret_s8_u32(vld1_dup_u32(
-            K_ARGB_TO_UV.as_ptr().offset(4) as *const u32,
+        let abgr_to_u =
+            vmovl_s8(vreinterpret_s8_u32(vld1_dup_u32(K_ABGR_TO_UV.as_ptr() as *const u32)));
+        let abgr_to_v = vmovl_s8(vreinterpret_s8_u32(vld1_dup_u32(
+            K_ABGR_TO_UV.as_ptr().offset(4) as *const u32,
         )));
         let offset = vld1q_s16(kAdd128.as_ptr());
         for i in (0..(width as isize)).step_by(16) {
-            // SAFETY: src_argb must be a valid pointer, and i * 4 through i * 4 + 64 must be valid
+            // SAFETY: src_abgr must be a valid pointer, and i * 4 through i * 4 + 64 must be valid
             // indices into the underlying slice.
             let input1 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(
-                vld2_u32(src_argb.offset(i * 4) as *const u32).0,
+                vld2_u32(src_abgr.offset(i * 4) as *const u32).0,
             )));
             let input2 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(
-                vld2_u32(src_argb.offset(i * 4 + 16) as *const u32).0,
+                vld2_u32(src_abgr.offset(i * 4 + 16) as *const u32).0,
             )));
             let input3 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(
-                vld2_u32(src_argb.offset(i * 4 + 32) as *const u32).0,
+                vld2_u32(src_abgr.offset(i * 4 + 32) as *const u32).0,
             )));
             let input4 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(
-                vld2_u32(src_argb.offset(i * 4 + 48) as *const u32).0,
+                vld2_u32(src_abgr.offset(i * 4 + 48) as *const u32).0,
             )));
 
             // Compute dot products.
             // SAFETY: These should actually always be safe if the CPU supports neon.
             let output_u = vpaddq_s16(
-                vpaddq_s16(vmulq_s16(input1, argb_to_u), vmulq_s16(input2, argb_to_u)),
-                vpaddq_s16(vmulq_s16(input3, argb_to_u), vmulq_s16(input4, argb_to_u)),
+                vpaddq_s16(vmulq_s16(input1, abgr_to_u), vmulq_s16(input2, abgr_to_u)),
+                vpaddq_s16(vmulq_s16(input3, abgr_to_u), vmulq_s16(input4, abgr_to_u)),
             );
             let output_v = vpaddq_s16(
-                vpaddq_s16(vmulq_s16(input1, argb_to_v), vmulq_s16(input2, argb_to_v)),
-                vpaddq_s16(vmulq_s16(input3, argb_to_v), vmulq_s16(input4, argb_to_v)),
+                vpaddq_s16(vmulq_s16(input1, abgr_to_v), vmulq_s16(input2, abgr_to_v)),
+                vpaddq_s16(vmulq_s16(input3, abgr_to_v), vmulq_s16(input4, abgr_to_v)),
             );
 
             // Add the offset and shift back down to 8 bit.
@@ -361,48 +361,48 @@ unsafe fn argb_to_nv12_uv_row_simd(src_argb: &[u8], dst_uv: &mut [u8]) -> usize 
     width
 }
 
-// Safety: The caller must ensure that src_argb.len() == dst_uv.len() * 4. Note that even though UV
+// Safety: The caller must ensure that src_abgr.len() == dst_uv.len() * 4. Note that even though UV
 // elements are interleaved, the horizontal subsampling means the UV and Y planes have the same
 // stride.
-unsafe fn argb_to_nv12_uv_row(mut src_argb: &[u8], mut dst_uv: &mut [u8]) {
-    debug_assert!(src_argb.len() == dst_uv.len() * 4);
+unsafe fn abgr_to_nv12_uv_row(mut src_abgr: &[u8], mut dst_uv: &mut [u8]) {
+    debug_assert!(src_abgr.len() == dst_uv.len() * 4);
 
     #[cfg(any(
         all(target_arch = "x86_64", target_feature = "avx2"),
         all(target_arch = "aarch64", target_feature = "neon")
     ))]
     {
-        // SAFETY: The caller, argb_to_nv12, validates the stride and width parameters.
-        let aligned_width = unsafe { argb_to_nv12_uv_row_simd(src_argb, dst_uv) };
-        src_argb = &src_argb[(aligned_width * 4)..];
+        // SAFETY: The caller, abgr_to_nv12, validates the stride and width parameters.
+        let aligned_width = unsafe { abgr_to_nv12_uv_row_simd(src_abgr, dst_uv) };
+        src_abgr = &src_abgr[(aligned_width * 4)..];
         dst_uv = &mut dst_uv[aligned_width..];
     }
 
     for i in (0..dst_uv.len()).step_by(2) {
-        let b = src_argb[i * 4] as i16;
-        let g = src_argb[i * 4 + 1] as i16;
-        let r = src_argb[i * 4 + 2] as i16;
-        let a = src_argb[i * 4 + 3] as i16;
+        let b = src_abgr[i * 4] as i16;
+        let g = src_abgr[i * 4 + 1] as i16;
+        let r = src_abgr[i * 4 + 2] as i16;
+        let a = src_abgr[i * 4 + 3] as i16;
         dst_uv[i] = (-1
-            * ((K_ARGB_TO_UV[0] as i16 * b
-                + K_ARGB_TO_UV[1] as i16 * g
-                + K_ARGB_TO_UV[2] as i16 * r
-                + K_ARGB_TO_UV[3] as i16 * a)
+            * ((K_ABGR_TO_UV[0] as i16 * b
+                + K_ABGR_TO_UV[1] as i16 * g
+                + K_ABGR_TO_UV[2] as i16 * r
+                + K_ABGR_TO_UV[3] as i16 * a)
                 >> 8)
             + 128) as u8;
         dst_uv[i + 1] = (-1
-            * ((K_ARGB_TO_UV[4] as i16 * b
-                + K_ARGB_TO_UV[5] as i16 * g
-                + K_ARGB_TO_UV[6] as i16 * r
-                + K_ARGB_TO_UV[7] as i16 * a)
+            * ((K_ABGR_TO_UV[4] as i16 * b
+                + K_ABGR_TO_UV[5] as i16 * g
+                + K_ABGR_TO_UV[6] as i16 * r
+                + K_ABGR_TO_UV[7] as i16 * a)
                 >> 8)
             + 128) as u8;
     }
 }
 
-/// Convert an ARGB frame into an NV12 frame.
-pub fn argb_to_nv12(
-    src_argb: &[u8],
+/// Convert an ABGR frame into an NV12 frame.
+pub fn abgr_to_nv12(
+    src_abgr: &[u8],
     src_stride: usize,
     dst_y: &mut [u8],
     dst_y_stride: usize,
@@ -414,27 +414,27 @@ pub fn argb_to_nv12(
     assert!(width <= 4 * src_stride);
     assert!(width <= dst_y_stride);
     assert!(width <= dst_uv_stride);
-    assert!(height * src_stride <= src_argb.len());
+    assert!(height * src_stride <= src_abgr.len());
     assert!(height * dst_y_stride <= dst_y.len());
     assert!((align_up(height, 2) / 2) * dst_uv_stride <= dst_uv.len());
 
     for y in 0..(height / 2) {
-        // SAFETY: These range calculations guarantee that the slices we pass to argb_to_nv12_y_row
-        // and argb_to_nv12_uv_row match the invariant requirements documented above those
-        // functions. Specifically, we need to make sure the length of the src_argb slice is
+        // SAFETY: These range calculations guarantee that the slices we pass to abgr_to_nv12_y_row
+        // and abgr_to_nv12_uv_row match the invariant requirements documented above those
+        // functions. Specifically, we need to make sure the length of the src_abgr slice is
         // exactly equal to 4 * width and that the length of the dst_y and dst_uv slices is equal
         // to width.
         unsafe {
-            argb_to_nv12_y_row(
-                &src_argb[(y * 2 * src_stride)..(y * 2 * src_stride + width * 4)],
+            abgr_to_nv12_y_row(
+                &src_abgr[(y * 2 * src_stride)..(y * 2 * src_stride + width * 4)],
                 &mut dst_y[(y * 2 * dst_y_stride)..(y * 2 * dst_y_stride + width)],
             );
-            argb_to_nv12_y_row(
-                &src_argb[((y * 2 + 1) * src_stride)..((y * 2 + 1) * src_stride + width * 4)],
+            abgr_to_nv12_y_row(
+                &src_abgr[((y * 2 + 1) * src_stride)..((y * 2 + 1) * src_stride + width * 4)],
                 &mut dst_y[((y * 2 + 1) * dst_y_stride)..((y * 2 + 1) * dst_y_stride + width)],
             );
-            argb_to_nv12_uv_row(
-                &src_argb[(y * 2 * src_stride)..(y * 2 * src_stride + width * 4)],
+            abgr_to_nv12_uv_row(
+                &src_abgr[(y * 2 * src_stride)..(y * 2 * src_stride + width * 4)],
                 &mut dst_uv[(y * dst_uv_stride)..(y * dst_uv_stride + width)],
             );
         }
@@ -442,18 +442,18 @@ pub fn argb_to_nv12(
 
     if height % 2 == 1 {
         let y = height - 1;
-        // SAFETY: These range calculations guarantee that the slices we pass to argb_to_nv12_y_row
-        // and argb_to_nv12_uv_row match the invariant requirements documented above those
-        // functions. Specifically, we need to make sure that the length of the src_argb slice is
+        // SAFETY: These range calculations guarantee that the slices we pass to abgr_to_nv12_y_row
+        // and abgr_to_nv12_uv_row match the invariant requirements documented above those
+        // functions. Specifically, we need to make sure that the length of the src_abgr slice is
         // exactly equal to 4 * width, and that the length of the dst_y and the dst_uv slices is equal to
         // width.
         unsafe {
-            argb_to_nv12_y_row(
-                &src_argb[(y * src_stride)..(y * src_stride + width * 4)],
+            abgr_to_nv12_y_row(
+                &src_abgr[(y * src_stride)..(y * src_stride + width * 4)],
                 &mut dst_y[(y * dst_y_stride)..(y * dst_y_stride + width)],
             );
-            argb_to_nv12_uv_row(
-                &src_argb[(y * src_stride)..(y * src_stride + width * 4)],
+            abgr_to_nv12_uv_row(
+                &src_abgr[(y * src_stride)..(y * src_stride + width * 4)],
                 &mut dst_uv[((y + 1) / 2 * dst_uv_stride)..((y + 1) / 2 * dst_uv_stride + width)],
             );
         }
@@ -1040,7 +1040,7 @@ pub const SUPPORTED_CONVERSION: &'static [(DecodedFormat, DecodedFormat)] = &[
     (DecodedFormat::I420, DecodedFormat::NV12),
     (DecodedFormat::I422, DecodedFormat::I422),
     (DecodedFormat::I444, DecodedFormat::I444),
-    (DecodedFormat::AR24, DecodedFormat::NV12),
+    (DecodedFormat::AB24, DecodedFormat::NV12),
 ];
 
 pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> Result<(), String> {
@@ -1242,10 +1242,10 @@ pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> 
             );
             Ok(())
         }
-        (DecodedFormat::AR24, DecodedFormat::NV12) => {
-            argb_to_nv12(
-                src_planes[ARGB_PLANE],
-                src_pitches[ARGB_PLANE],
+        (DecodedFormat::AB24, DecodedFormat::NV12) => {
+            abgr_to_nv12(
+                src_planes[ABGR_PLANE],
+                src_pitches[ABGR_PLANE],
                 *dst_planes[Y_PLANE].borrow_mut(),
                 dst_pitches[Y_PLANE],
                 *dst_planes[UV_PLANE].borrow_mut(),
