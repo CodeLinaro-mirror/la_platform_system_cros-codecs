@@ -266,7 +266,7 @@ where
         work_done_cb: Arc<Mutex<dyn FnMut(C2EncodeJob<V>) + Send + 'static>>,
         work_queue: Arc<Mutex<VecDeque<C2EncodeJob<V>>>>,
         state: Arc<(Mutex<C2State>, Condvar)>,
-        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
+        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> (bool, bool) + Send + 'static>>,
         alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
         options: Self::Options,
     ) -> Result<Self, String> {

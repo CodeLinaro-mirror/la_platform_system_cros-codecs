@@ -133,7 +133,7 @@ fn main() {
         (*_framepool.lock().unwrap()).resize(&stream_info);
         // We want to be able to read the frames on the CPU in order to get the correct MD5 sums,
         // so return true for client_linear_modifier.
-        true
+        (true, false)
     };
     let alloc_cb = move || (*framepool.lock().unwrap()).alloc();
 
