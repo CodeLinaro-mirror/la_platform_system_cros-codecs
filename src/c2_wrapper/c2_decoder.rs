@@ -107,7 +107,17 @@ where
     auxiliary_frame_pool: Option<FramePool<InternalAuxiliaryVideoFrame>>,
     error_cb: Arc<Mutex<dyn FnMut(C2Status) + Send + 'static>>,
     work_done_cb: Arc<Mutex<dyn FnMut(C2DecodeJob<V>) + Send + 'static>>,
-    framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
+    framepool_hint_cb: Arc<
+        Mutex<
+            dyn FnMut(
+                    StreamInfo,
+                ) -> (
+                    /*client_linear_modifier: */ bool,
+                    /*needs_bit_depth_subsampling: */ bool,
+                ) + Send
+                + 'static,
+        >,
+    >,
     alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
     work_queue: Arc<Mutex<VecDeque<C2DecodeJob<V>>>>,
     state: Arc<(Mutex<C2State>, Condvar)>,
@@ -260,27 +270,6 @@ where
                     }
                     Some(DecoderEvent::FormatChanged) => match stream_info {
                         Some(mut stream_info) => {
-                            if !self.needs_bit_depth_subsampling
-                                && self.output_fourcc == Fourcc::from(b"NV12")
-                                && stream_info.format == DecodedFormat::P010
-                            {
-                                self.needs_bit_depth_subsampling = true;
-                                let alloc_cb_clone = self.alloc_cb.clone();
-                                self.alloc_cb = Arc::new(Mutex::new(move || -> Option<V> {
-                                    (*alloc_cb_clone.lock().unwrap())().map(|mut x| -> V {
-                                        x.upcast().expect("Error upcasting frame!");
-                                        x
-                                    })
-                                }));
-                            }
-
-                            if self.needs_bit_depth_subsampling {
-                                stream_info.linear = true;
-                                stream_info.format = DecodedFormat::NV12;
-                                stream_info.coded_resolution.width *= 2;
-                                stream_info.min_num_frames += 1;
-                            }
-
                             if self.decoder_modifier == DrmModifier::I915_y_tiled.into() {
                                 // Sometimes gralloc will give us linear buffers with incorrect
                                 // alignment, so we leverage coded_size to make sure the alignment
@@ -305,8 +294,26 @@ where
                                 }
                             }
 
-                            self.client_linear_modifier |=
+                            let (client_linear_modifier, needs_bit_depth_subsampling) =
                                 (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
+
+                            if !self.needs_bit_depth_subsampling && needs_bit_depth_subsampling {
+                                // We only want this logic to trigger once so that we don't end up
+                                // with an endless chain of alloc_cb proxies.
+                                let alloc_cb_clone = self.alloc_cb.clone();
+                                self.alloc_cb = Arc::new(Mutex::new(move || -> Option<V> {
+                                    (*alloc_cb_clone.lock().unwrap())().map(|mut x| -> V {
+                                        x.upcast().expect("Error upcasting frame!");
+                                        x
+                                    })
+                                }));
+                            }
+
+                            // Detached surface mode will sometimes erroneously set these values
+                            // to false, so we use bitwise OR to make their status "sticky" for the
+                            // lifetime of the decoder.
+                            self.client_linear_modifier |= client_linear_modifier;
+                            self.needs_bit_depth_subsampling |= needs_bit_depth_subsampling;
 
                             self.scratch_frame = None;
 
@@ -396,7 +403,17 @@ where
         work_done_cb: Arc<Mutex<dyn FnMut(C2DecodeJob<V>) + Send + 'static>>,
         work_queue: Arc<Mutex<VecDeque<C2DecodeJob<V>>>>,
         state: Arc<(Mutex<C2State>, Condvar)>,
-        framepool_hint_cb: Arc<Mutex<dyn FnMut(StreamInfo) -> bool + Send + 'static>>,
+        framepool_hint_cb: Arc<
+            Mutex<
+                dyn FnMut(
+                        StreamInfo,
+                    ) -> (
+                        /*client_linear_modifier: */ bool,
+                        /*needs_bit_depth_subsampling: */ bool,
+                    ) + Send
+                    + 'static,
+            >,
+        >,
         alloc_cb: Arc<Mutex<dyn FnMut() -> Option<V> + Send + 'static>>,
         options: Self::Options,
     ) -> Result<Self, String> {
