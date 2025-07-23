@@ -424,11 +424,13 @@ impl<T: Clone> Dpb<T> {
         log::debug!("Clearing the DPB");
 
         let max_num_pics = self.max_num_pics;
+        let max_num_reorder_frames = self.max_num_reorder_frames;
         let interlaced = self.interlaced;
 
         *self = Default::default();
 
         self.max_num_pics = max_num_pics;
+        self.max_num_reorder_frames = max_num_reorder_frames;
         self.interlaced = interlaced;
     }
 
@@ -1235,6 +1237,7 @@ impl<T> std::fmt::Debug for Dpb<T> {
         f.debug_struct("Dpb")
             .field("pictures", &pics)
             .field("max_num_pics", &self.max_num_pics)
+            .field("max_num_reorder_frames", &self.max_num_reorder_frames)
             .field("interlaced", &self.interlaced)
             .finish()
     }
