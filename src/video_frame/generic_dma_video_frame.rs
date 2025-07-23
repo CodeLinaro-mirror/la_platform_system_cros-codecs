@@ -392,6 +392,8 @@ pub struct GenericDmaVideoFrame<T: Clone + Send + Sync + Sized + Debug + 'static
     pub token: T,
     dma_handles: Vec<File>,
     layout: FrameLayout,
+    coded_width: u32,
+    coded_height: u32,
 }
 
 // The Clone trait is implemented for GenericDmaVideoFrame (and importantly no other VideoFrame!)
@@ -412,6 +414,8 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> Clone for GenericDmaVideo
                 })
                 .collect(),
             layout: self.layout.clone(),
+            coded_width: self.coded_width,
+            coded_height: self.coded_height,
         }
     }
 }
@@ -421,8 +425,15 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> GenericDmaVideoFrame<T> {
         token: T,
         dma_handles: Vec<File>,
         layout: FrameLayout,
+        coded_resolution: Resolution,
     ) -> Result<GenericDmaVideoFrame<T>, String> {
-        let ret = GenericDmaVideoFrame { token: token, dma_handles: dma_handles, layout: layout };
+        let ret = GenericDmaVideoFrame {
+            token: token,
+            dma_handles: dma_handles,
+            layout: layout,
+            coded_width: coded_resolution.width,
+            coded_height: coded_resolution.height,
+        };
         ret.validate_frame()?;
         Ok(ret)
     }
@@ -517,8 +528,8 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> ExternalBufferDescriptor
         ];
         VADRMPRIMESurfaceDescriptor {
             fourcc: u32::from(self.layout.format.0),
-            width: self.layout.size.width,
-            height: self.layout.size.height,
+            width: self.coded_width,
+            height: self.coded_height,
             num_objects: self.dma_handles.len() as u32,
             objects: objects.try_into().unwrap(),
             num_layers: 1,
@@ -630,8 +641,8 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> VideoFrame for GenericDma
             .create_surfaces(
                 rt_format,
                 Some(u32::from(self.layout.format.0)),
-                self.resolution().width,
-                self.resolution().height,
+                self.coded_width,
+                self.coded_height,
                 // TODO: Should we add USAGE_HINT_ENCODER support?
                 Some(UsageHint::USAGE_HINT_DECODER),
                 vec![self.clone()],
