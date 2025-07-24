@@ -491,8 +491,8 @@ where
 
     /// Returns an iterator of the handles of the frames that need to be bumped into the ready
     /// queue.
-    fn bump_as_needed(&mut self) -> impl Iterator<Item = H> {
-        self.dpb.bump_as_needed().into_iter().flatten()
+    fn bump_as_needed(&mut self, current_pic: &PictureData) -> impl Iterator<Item = H> {
+        self.dpb.bump_as_needed(current_pic).into_iter().flatten()
     }
 
     /// Returns an iterator of the handles of all the frames still present in the DPB.
@@ -907,7 +907,7 @@ where
         }
 
         // Bump the DPB as per C.4.5.3 to cover clauses 1, 4, 5 and 6.
-        self.ready_queue.extend(self.codec.bump_as_needed().map(|x| x.into()));
+        self.ready_queue.extend(self.codec.bump_as_needed(&pic).map(|x| x.into()));
 
         // C.4.5.1, C.4.5.2
         // If the current decoded picture is the second field of a complementary
@@ -973,7 +973,7 @@ where
 
             self.codec.dpb.sliding_window_marking(&mut pic, sps);
 
-            self.ready_queue.extend(self.codec.bump_as_needed().map(|x| x.into()));
+            self.ready_queue.extend(self.codec.bump_as_needed(&pic).map(|x| x.into()));
 
             if self.codec.dpb.interlaced() {
                 let (first_field, second_field) = PictureData::split_frame(pic);

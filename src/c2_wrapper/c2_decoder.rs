@@ -36,6 +36,8 @@ use crate::image_processing::convert_video_frame;
 use crate::image_processing::detile_y_tile;
 use crate::image_processing::modifier_conversion;
 use crate::image_processing::p010_to_nv12;
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+use crate::image_processing::y_detile_p010_to_nv12;
 use crate::image_processing::{Y_TILE_HEIGHT, Y_TILE_WIDTH};
 use crate::utils::align_up;
 use crate::video_frame::auxiliary_video_frame::AuxiliaryVideoFrame;
@@ -179,6 +181,119 @@ where
         }
     }
 
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    fn subsample_or_linearize(
+        &self,
+        mut frame: Arc<V>,
+        mut scratch_frame: V,
+    ) -> Result<Arc<V>, String> {
+        if self.needs_bit_depth_subsampling {
+            {
+                let src_plane_sizes = frame.get_plane_size();
+                let src_plane_pitches = frame.get_plane_pitch();
+                let src_hor_subsample = frame.get_horizontal_subsampling();
+                let src_vert_subsample = frame.get_vertical_subsampling();
+                let src_bpp = frame.get_bytes_per_element();
+                let dst_plane_pitches = scratch_frame.get_plane_pitch();
+                let src_mapping = frame.map().expect("Unable to map detile-subsample src");
+                let src_planes = src_mapping.get();
+                let dst_mapping =
+                    scratch_frame.map_mut().expect("Unable to map detile-subsample dst");
+                let dst_planes = dst_mapping.get();
+                for i in 0..src_plane_sizes.len() {
+                    // Note there is no `TryFrom` for float -> int conversions, so we need to use
+                    // `as` here. Fortunately because we know the pixel format ahead of time, we
+                    // know this value will only ever be 1.0 or 2.0.
+                    let aligned_width = align_up(
+                        align_up(frame.resolution().width.try_into().unwrap(), Y_TILE_WIDTH),
+                        src_hor_subsample[i],
+                    ) / src_hor_subsample[i]
+                        * (src_bpp[i] as usize);
+                    let aligned_height = align_up(
+                        align_up(frame.resolution().height.try_into().unwrap(), Y_TILE_HEIGHT),
+                        src_vert_subsample[i],
+                    ) / src_vert_subsample[i];
+                    y_detile_p010_to_nv12(
+                        *dst_planes[i].borrow_mut(),
+                        src_planes[i],
+                        aligned_width,
+                        aligned_height,
+                        src_plane_pitches[i],
+                        dst_plane_pitches[i],
+                    );
+                }
+            }
+            scratch_frame.downcast().expect("Error downcasting frame!");
+            Ok(Arc::new(scratch_frame))
+        } else if self.client_linear_modifier
+            && scratch_frame.modifier() == DrmModifier::Linear.into()
+        {
+            if let Err(msg) = modifier_conversion(
+                &*frame,
+                self.decoder_modifier,
+                &mut scratch_frame,
+                DrmModifier::Linear.into(),
+            ) {
+                log::debug!("Error converting modifiers: {}", msg);
+                *self.state.0.lock().unwrap() = C2State::C2Error;
+                (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
+                return Err("Error converting modifiers".to_string());
+            }
+            Ok(Arc::new(scratch_frame))
+        } else {
+            Ok(frame)
+        }
+    }
+
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+    fn subsample_or_linearize(
+        &self,
+        mut frame: Arc<V>,
+        mut scratch_frame: V,
+    ) -> Result<Arc<V>, String> {
+        if scratch_frame.modifier() == DrmModifier::Linear.into() {
+            if let Err(msg) = modifier_conversion(
+                &*frame,
+                self.decoder_modifier,
+                &mut scratch_frame,
+                DrmModifier::Linear.into(),
+            ) {
+                log::debug!("Error converting modifiers: {}", msg);
+                *self.state.0.lock().unwrap() = C2State::C2Error;
+                (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
+                return Err("Error converting modifiers".to_string());
+            }
+
+            // Subsampling can actually be done in place, but only once we have
+            // already detiled the frame. This way we know that the frame will be
+            // linear and that it will not be used as a reference frame.
+            if self.needs_bit_depth_subsampling {
+                {
+                    let plane_pitches = scratch_frame.get_plane_pitch();
+                    let mapping = scratch_frame.map_mut().expect("Unable to map scratch frame!");
+                    let planes = mapping.get();
+                    p010_to_nv12(
+                        None,
+                        None,
+                        *planes[Y_PLANE].borrow_mut(),
+                        plane_pitches[Y_PLANE],
+                        None,
+                        None,
+                        *planes[UV_PLANE].borrow_mut(),
+                        plane_pitches[UV_PLANE],
+                        frame.resolution().width as usize,
+                        frame.resolution().height as usize,
+                    );
+                }
+                scratch_frame.downcast().expect("Error downcasting frame!");
+            }
+
+            Ok(Arc::new(scratch_frame))
+        } else {
+            Ok(frame)
+        }
+    }
+
     // Processes events from the decoder. Primarily these are frame decoded events and DRCs.
     fn check_events(&mut self) {
         loop {
@@ -210,57 +325,14 @@ where
                         let timestamp = external_timestamp(frame.timestamp());
                         let drain = self.get_drain_status(timestamp);
                         let mut frame = frame.video_frame();
-                        if (self.client_linear_modifier || self.needs_bit_depth_subsampling)
-                            && scratch_frame.as_ref().unwrap().modifier()
-                                == DrmModifier::Linear.into()
-                        {
-                            if let Err(msg) = modifier_conversion(
-                                &*frame,
-                                self.decoder_modifier,
-                                scratch_frame.as_mut().unwrap(),
-                                DrmModifier::Linear.into(),
-                            ) {
-                                log::debug!("Error converting modifiers: {}", msg);
-                                *self.state.0.lock().unwrap() = C2State::C2Error;
-                                (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
-                                return;
-                            }
-
-                            // Subsampling can actually be done in place, but only once we have
-                            // already detiled the frame. This way we know that the frame will be
-                            // linear and that it will not be used as a reference frame.
-                            if self.needs_bit_depth_subsampling {
-                                {
-                                    let plane_pitches =
-                                        scratch_frame.as_ref().unwrap().get_plane_pitch();
-                                    let mapping = scratch_frame
-                                        .as_mut()
-                                        .unwrap()
-                                        .map_mut()
-                                        .expect("Unable to map scratch frame!");
-                                    let planes = mapping.get();
-                                    p010_to_nv12(
-                                        None,
-                                        None,
-                                        *planes[Y_PLANE].borrow_mut(),
-                                        plane_pitches[Y_PLANE],
-                                        None,
-                                        None,
-                                        *planes[UV_PLANE].borrow_mut(),
-                                        plane_pitches[UV_PLANE],
-                                        frame.resolution().width as usize,
-                                        frame.resolution().height as usize,
-                                    );
-                                }
-                                scratch_frame
-                                    .as_mut()
-                                    .unwrap()
-                                    .downcast()
-                                    .expect("Error downcasting frame!");
-                            }
-
-                            frame = Arc::new(scratch_frame.unwrap());
+                        if self.needs_bit_depth_subsampling || self.client_linear_modifier {
+                            frame = match self.subsample_or_linearize(frame, scratch_frame.unwrap())
+                            {
+                                Ok(frame) => frame,
+                                Err(_) => return,
+                            };
                         }
+
                         (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
                             output: Some(frame),
                             timestamp: timestamp,
