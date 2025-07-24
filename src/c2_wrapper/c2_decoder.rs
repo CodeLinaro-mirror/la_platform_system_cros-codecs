@@ -205,13 +205,13 @@ where
                     // `as` here. Fortunately because we know the pixel format ahead of time, we
                     // know this value will only ever be 1.0 or 2.0.
                     let aligned_width = align_up(
-                        align_up(frame.resolution().width.try_into().unwrap(), Y_TILE_WIDTH),
-                        src_hor_subsample[i],
+                        frame.resolution().width.try_into().unwrap(),
+                        src_hor_subsample[i] * Y_TILE_WIDTH,
                     ) / src_hor_subsample[i]
                         * (src_bpp[i] as usize);
                     let aligned_height = align_up(
-                        align_up(frame.resolution().height.try_into().unwrap(), Y_TILE_HEIGHT),
-                        src_vert_subsample[i],
+                        frame.resolution().height.try_into().unwrap(),
+                        src_vert_subsample[i] * Y_TILE_HEIGHT,
                     ) / src_vert_subsample[i];
                     y_detile_p010_to_nv12(
                         *dst_planes[i].borrow_mut(),
