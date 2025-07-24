@@ -20,6 +20,8 @@ use crate::EncodedFormat;
 use crate::Fourcc;
 
 use drm_fourcc::DrmModifier;
+use libva::UsageHint;
+use libva::VA_RT_FORMAT_YUV420;
 
 #[derive(Clone, Debug)]
 pub struct C2VaapiDecoderOptions {
@@ -64,9 +66,26 @@ impl C2DecoderBackend for C2VaapiDecoder {
     }
 
     fn modifier(&self) -> u64 {
-        // TODO: There should be some way to dynamically query this? This will definitely be a
-        // problem for different generations of Intel platforms.
-        u64::from(DrmModifier::I915_y_tiled)
+        let test_alloc = self
+            .display
+            .create_surfaces(
+                VA_RT_FORMAT_YUV420,
+                Some(u32::from(Fourcc::from(b"NV12"))),
+                512,
+                512,
+                Some(
+                    UsageHint::USAGE_HINT_DECODER
+                        | UsageHint::USAGE_HINT_DISPLAY
+                        | UsageHint::USAGE_HINT_EXPORT,
+                ),
+                vec![()],
+            )
+            .expect("Failed to perform test allocation!");
+        let ret = test_alloc[0].export_prime().expect("Failed to export test allocation!").objects
+            [0]
+        .drm_format_modifier;
+        log::trace!("Decoder modifier: {:#x}", ret);
+        ret
     }
 
     fn get_decoder<V: VideoFrame + 'static>(
