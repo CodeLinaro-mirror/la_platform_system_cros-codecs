@@ -23,6 +23,7 @@ use std::sync::atomic::{fence, Ordering};
 use std::sync::Arc;
 
 use crate::image_processing::detile_y_tile;
+use crate::image_processing::DRM_MODIFIER_4_TILE;
 use crate::video_frame::align_up;
 use crate::video_frame::{ReadMapping, VideoFrame, WriteMapping};
 use crate::video_frame::{UV_PLANE, Y_PLANE};
@@ -154,7 +155,6 @@ pub struct DmaMapping<'a> {
     mmapped_addrs: Vec<NonNull<u8>>,
     mmap_lens: Vec<usize>,
     plane_addrs: Vec<NonNull<u8>>,
-    detiled_bufs: Vec<Vec<u8>>,
     lens: Vec<usize>,
     is_writable: bool,
 }
@@ -165,20 +165,8 @@ impl<'a> DmaMapping<'a> {
         offsets: Vec<usize>,
         pitches: Vec<usize>,
         lens: Vec<usize>,
-        modifier: DrmModifier,
         is_writable: bool,
     ) -> Result<Self, String> {
-        if is_writable && modifier != DrmModifier::Linear {
-            return Err(
-                "Writable mappings currently only supported for linear buffers!".to_string()
-            );
-        }
-        if modifier != DrmModifier::Linear && modifier != DrmModifier::I915_y_tiled {
-            return Err(
-                "Only linear and Y tile buffers are currently supported for mapping!".to_string()
-            );
-        }
-
         let borrowed_dma_handles: Vec<BorrowedFd> = dma_handles.iter().map(|x| x.as_fd()).collect();
 
         // Wait on all memory fences to finish before attempting to map this DMA buffer.
@@ -270,39 +258,11 @@ impl<'a> DmaMapping<'a> {
             }
         }
 
-        let mut detiled_bufs = vec![];
-        if modifier == DrmModifier::I915_y_tiled {
-            // SAFETY: This assumes mmap returned a valid memory address. Note that nix's mmap
-            // bindings already check for null pointers, which we turn into Rust Err objects. So
-            // this assumption will only be violated if mmap itself has a bug that returns a
-            // non-NULL, but invalid pointer.
-            let tiled_bufs: Vec<&[u8]> = unsafe {
-                zip(plane_addrs.iter(), lens.iter())
-                    .map(|x| slice::from_raw_parts(x.0.as_ptr(), *x.1))
-                    .collect()
-            };
-            // Because we are limited to executing raw mmap instead of leveraging the GEM driver,
-            // all of our buffers will be mapped linear even if the backing frame has a modifier.
-            // So, we have to manually detile the buffers.
-            for i in 0..tiled_bufs.len() {
-                let mut detiled_buf: Vec<u8> = vec![];
-                detiled_buf.resize(tiled_bufs[i].len(), 0);
-                detile_y_tile(
-                    detiled_buf.as_mut_slice(),
-                    tiled_bufs[i],
-                    pitches[i],
-                    lens[i] / pitches[i],
-                );
-                detiled_bufs.push(detiled_buf);
-            }
-        }
-
         Ok(DmaMapping {
             dma_handles: borrowed_dma_handles.clone(),
             mmapped_addrs,
             mmap_lens,
             plane_addrs,
-            detiled_bufs,
             lens: lens.clone(),
             is_writable,
         })
@@ -311,18 +271,14 @@ impl<'a> DmaMapping<'a> {
 
 impl<'a> ReadMapping<'a> for DmaMapping<'a> {
     fn get(&self) -> Vec<&[u8]> {
-        if self.detiled_bufs.len() > 0 {
-            self.detiled_bufs.iter().map(|x| x.as_slice()).collect()
-        } else {
-            // SAFETY: This assumes mmap returned a valid memory address. Note that nix's mmap
-            // bindings already check for null pointers, which we turn into Rust Err objects. So
-            // this assumption will only be violated if mmap itself has a bug that returns a
-            // non-NULL, but invalid pointer.
-            unsafe {
-                zip(self.plane_addrs.iter(), self.lens.iter())
-                    .map(|x| slice::from_raw_parts(x.0.as_ptr(), *x.1))
-                    .collect()
-            }
+        // SAFETY: This assumes mmap returned a valid memory address. Note that nix's mmap
+        // bindings already check for null pointers, which we turn into Rust Err objects. So
+        // this assumption will only be violated if mmap itself has a bug that returns a
+        // non-NULL, but invalid pointer.
+        unsafe {
+            zip(self.plane_addrs.iter(), self.lens.iter())
+                .map(|x| slice::from_raw_parts(x.0.as_ptr(), *x.1))
+                .collect()
         }
     }
 }
@@ -463,14 +419,7 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> GenericDmaVideoFrame<T> {
         let lens = self.get_plane_size();
         let pitches = self.get_plane_pitch();
         let offsets = self.get_plane_offset();
-        DmaMapping::new(
-            &self.dma_handles,
-            offsets,
-            pitches,
-            lens,
-            DrmModifier::from(self.layout.format.1),
-            is_writable,
-        )
+        DmaMapping::new(&self.dma_handles, offsets, pitches, lens, is_writable)
     }
 }
 
@@ -553,6 +502,10 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> VideoFrame for GenericDma
 
     fn modifier(&self) -> u64 {
         self.layout.format.1
+    }
+
+    fn set_modifier(&mut self, modifier: u64) {
+        self.layout.format = (self.layout.format.0, modifier);
     }
 
     fn resolution(&self) -> Resolution {

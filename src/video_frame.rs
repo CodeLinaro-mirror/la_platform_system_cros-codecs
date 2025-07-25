@@ -83,6 +83,21 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
 
     fn modifier(&self) -> u64;
 
+    // This hack overrides the initial modifier returned from the allocator. There are two main use
+    // cases for this hack:
+    // 1. Gralloc can give us buffers with linear modifiers which we need to import to the video
+    //    decoder. Some video decoders will ignore this modifier entirely and output the decoded
+    //    frame with an arbitrary modifier. What's worse is that this arbitrary modifier can change
+    //    depending on the specifics of the buffer - the decoder can select different variants of
+    //    the modifier in different circumstances when it's given a linear buffer. If we set the
+    //    modifier to a known supported modifier before we attempt the DMA import, however, the
+    //    decoder will respect the modifier, and we can use our conversion routines.
+    // 2. We would like to replicate this Gralloc behavior during testing to more closely match
+    //    production. Our ccdec tests currently allocate buffers directly using minigbm, which will
+    //    give us buffers with modifiers optimized for DMA import. We can use this function to set
+    //    those buffers back to Linear to more closely replicate the production behavior.
+    fn set_modifier(&mut self, modifier: u64);
+
     // Outputs visible resolution. Use pitch and plane size for coded resolution calculations.
     fn resolution(&self) -> Resolution;
 

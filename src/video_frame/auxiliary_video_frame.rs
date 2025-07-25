@@ -51,6 +51,10 @@ impl<I: VideoFrame, E: VideoFrame> VideoFrame for AuxiliaryVideoFrame<I, E> {
         self.internal.modifier()
     }
 
+    fn set_modifier(&mut self, modifier: u64) {
+        self.internal.set_modifier(modifier)
+    }
+
     fn resolution(&self) -> Resolution {
         self.internal.resolution()
     }

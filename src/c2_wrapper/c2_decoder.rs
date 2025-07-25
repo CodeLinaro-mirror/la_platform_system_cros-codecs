@@ -38,7 +38,7 @@ use crate::image_processing::modifier_conversion;
 use crate::image_processing::p010_to_nv12;
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 use crate::image_processing::y_detile_p010_to_nv12;
-use crate::image_processing::{Y_TILE_HEIGHT, Y_TILE_WIDTH};
+use crate::image_processing::{DRM_MODIFIER_4_TILE, Y_TILE_HEIGHT, Y_TILE_WIDTH};
 use crate::utils::align_up;
 use crate::video_frame::auxiliary_video_frame::AuxiliaryVideoFrame;
 use crate::video_frame::frame_pool::FramePool;
@@ -89,12 +89,21 @@ type InternalAuxiliaryVideoFrame = V4l2MmapVideoFrame;
 // decoder" is used for performing image processing routines to convert between the video hardware
 // output and a pixel format that can be consumed by the GPU and display controller.
 // TODO: Come up with a better name for these?
+//
+// The second element of this tuple is a scratch frame, used for performing conversions between two
+// formats with compatible "shapes". This is useful, for example, for linearizing a tiled video
+// frame. The layout and pixel format is the same between both source and destination, so it's a
+// waste to allocate an entire auxiliary frame pool, so we just need a single extra "scratch" frame
+// in the same pool. The scratch frame needs to be allocated from the same frame pool as the
+// reference frames in order for this to work, so we bundle the scratch frame with the decoder to
+// ensure the types match.
 enum C2Decoder<V: VideoFrame> {
-    ImportingDecoder(DynStatelessVideoDecoder<V>),
+    ImportingDecoder(DynStatelessVideoDecoder<V>, Option<V>),
     ConvertingDecoder(
         DynStatelessVideoDecoder<
             AuxiliaryVideoFrame<PooledVideoFrame<InternalAuxiliaryVideoFrame>, V>,
         >,
+        Option<PooledVideoFrame<InternalAuxiliaryVideoFrame>>,
     ),
 }
 
@@ -127,19 +136,11 @@ where
     // Keep track of what DRM modifier the decoder expects. At least in VA-API, the driver will
     // import a DMA buffer of any modifier type and simply ignore the given modifier entirely.
     decoder_modifier: u64,
-    // Keep track of what DRM modifier the client expects. This can sometimes change during
-    // detached surface mode, so we just cache the modifier of the first test alloc. Note that we
-    // only distinguish between linear and non-linear client modifiers so we can be forward
-    // compatible with future driver versions that may support other types of tiling modifiers.
-    client_linear_modifier: bool,
-    // If we need to "convert" the DRM modifier, we don't need to allocate a full auxiliary frame
-    // pool because the existing frame pool already gives us frames with the right size, format,
-    // and layout.
-    // TODO: Should we use this same technique in place of AuxiliaryVideoFrame? We should really
-    // only ever need 1 frame in the output frame pool for the ConvertingDecoder since we manage
-    // all the reference frames internally. We could save some memory this way, which might be
-    // especially important for L1.
-    scratch_frame: Option<V>,
+    // Keep track of whether the client expects linear buffers. This can sometimes change during
+    // detached surface mode, so we use the framepool_hint_cb to determine this. Note that we only
+    // distinguish between linear and non-linear client modifiers so we can be forward compatible
+    // with future driver versions that may support other types of tiling modifiers.
+    needs_linearization: bool,
     output_fourcc: Fourcc,
     // This will be set to true if the output FourCC is set to an 8-bit pixel format but the
     // bitstream is 10-bit. In this circumstance, we need to allocate 10-bit frames from the pool
@@ -181,21 +182,28 @@ where
         }
     }
 
+    fn has_scratch(&self) -> bool {
+        match &self.decoder {
+            C2Decoder::ImportingDecoder(_, scratch_frame) => scratch_frame.is_some(),
+            C2Decoder::ConvertingDecoder(_, scratch_frame) => scratch_frame.is_some(),
+        }
+    }
+
     #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-    fn subsample_or_linearize_opt(
+    fn subsample_or_linearize_opt<V2: VideoFrame>(
         &self,
-        mut frame: Arc<V>,
-        mut scratch_frame: V,
-    ) -> Result<Arc<V>, String> {
+        frame: &impl VideoFrame,
+        mut scratch_frame: V2,
+    ) -> Result<V2, String> {
         if self.needs_bit_depth_subsampling
             && self.decoder_modifier == DrmModifier::I915_y_tiled.into()
         {
             {
                 let src_plane_sizes = frame.get_plane_size();
                 let src_plane_pitches = frame.get_plane_pitch();
-                let src_hor_subsample = frame.get_horizontal_subsampling();
-                let src_vert_subsample = frame.get_vertical_subsampling();
-                let src_bpp = frame.get_bytes_per_element();
+                let hor_subsample = frame.get_horizontal_subsampling();
+                let vert_subsample = frame.get_vertical_subsampling();
+                let bpp = frame.get_bytes_per_element();
                 let dst_plane_pitches = scratch_frame.get_plane_pitch();
                 let src_mapping = frame.map().expect("Unable to map detile-subsample src");
                 let src_planes = src_mapping.get();
@@ -207,14 +215,16 @@ where
                     // `as` here. Fortunately because we know the pixel format ahead of time, we
                     // know this value will only ever be 1.0 or 2.0.
                     let aligned_width = align_up(
-                        frame.resolution().width.try_into().unwrap(),
-                        src_hor_subsample[i] * Y_TILE_WIDTH,
-                    ) / src_hor_subsample[i]
-                        * (src_bpp[i] as usize);
+                        align_up(frame.resolution().width.try_into().unwrap(), hor_subsample[i])
+                            / hor_subsample[i]
+                            * (bpp[i] as usize),
+                        Y_TILE_WIDTH,
+                    );
                     let aligned_height = align_up(
-                        frame.resolution().height.try_into().unwrap(),
-                        src_vert_subsample[i] * Y_TILE_HEIGHT,
-                    ) / src_vert_subsample[i];
+                        align_up(frame.resolution().height.try_into().unwrap(), vert_subsample[i])
+                            / vert_subsample[i],
+                        Y_TILE_HEIGHT,
+                    );
                     y_detile_p010_to_nv12(
                         *dst_planes[i].borrow_mut(),
                         src_planes[i],
@@ -226,77 +236,72 @@ where
                 }
             }
             scratch_frame.downcast().expect("Error downcasting frame!");
-            Ok(Arc::new(scratch_frame))
+            Ok(scratch_frame)
         } else {
             self.subsample_or_linearize(frame, scratch_frame)
         }
     }
 
-    fn subsample_or_linearize(
+    fn subsample_or_linearize<V2: VideoFrame>(
         &self,
-        mut frame: Arc<V>,
-        mut scratch_frame: V,
-    ) -> Result<Arc<V>, String> {
-        if scratch_frame.modifier() == DrmModifier::Linear.into() {
-            if let Err(msg) = modifier_conversion(
-                &*frame,
-                self.decoder_modifier,
-                &mut scratch_frame,
-                DrmModifier::Linear.into(),
-            ) {
-                log::error!("Error converting modifiers: {}", msg);
-                *self.state.0.lock().unwrap() = C2State::C2Error;
-                (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
-                return Err("Error converting modifiers".to_string());
-            }
-
-            // Subsampling can actually be done in place, but only once we have
-            // already detiled the frame. This way we know that the frame will be
-            // linear and that it will not be used as a reference frame.
-            if self.needs_bit_depth_subsampling {
-                {
-                    let plane_pitches = scratch_frame.get_plane_pitch();
-                    let mapping = scratch_frame.map_mut().expect("Unable to map scratch frame!");
-                    let planes = mapping.get();
-                    p010_to_nv12(
-                        None,
-                        None,
-                        *planes[Y_PLANE].borrow_mut(),
-                        plane_pitches[Y_PLANE],
-                        None,
-                        None,
-                        *planes[UV_PLANE].borrow_mut(),
-                        plane_pitches[UV_PLANE],
-                        frame.resolution().width as usize,
-                        frame.resolution().height as usize,
-                    );
-                }
-                scratch_frame.downcast().expect("Error downcasting frame!");
-            }
-
-            Ok(Arc::new(scratch_frame))
-        } else {
-            Ok(frame)
+        frame: &impl VideoFrame,
+        mut scratch_frame: V2,
+    ) -> Result<V2, String> {
+        if let Err(msg) = modifier_conversion(
+            &*frame,
+            self.decoder_modifier,
+            &mut scratch_frame,
+            DrmModifier::Linear.into(),
+        ) {
+            log::error!("Error converting modifiers: {}", msg);
+            *self.state.0.lock().unwrap() = C2State::C2Error;
+            (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
+            return Err("Error converting modifiers".to_string());
         }
+
+        // Subsampling can actually be done in place, but only once we have
+        // already detiled the frame. This way we know that the frame will be
+        // linear and that it will not be used as a reference frame.
+        if self.needs_bit_depth_subsampling {
+            {
+                let plane_pitches = scratch_frame.get_plane_pitch();
+                let mapping = scratch_frame.map_mut().expect("Unable to map scratch frame!");
+                let planes = mapping.get();
+                p010_to_nv12(
+                    None,
+                    None,
+                    *planes[Y_PLANE].borrow_mut(),
+                    plane_pitches[Y_PLANE],
+                    None,
+                    None,
+                    *planes[UV_PLANE].borrow_mut(),
+                    plane_pitches[UV_PLANE],
+                    frame.resolution().width as usize,
+                    frame.resolution().height as usize,
+                );
+            }
+            scratch_frame.downcast().expect("Error downcasting frame!");
+        }
+
+        Ok(scratch_frame)
     }
 
     // Processes events from the decoder. Primarily these are frame decoded events and DRCs.
     fn check_events(&mut self) {
         loop {
-            let mut scratch_frame = if let Some(frame) = self.scratch_frame.take() {
-                Some(frame)
-            } else if self.needs_bit_depth_subsampling || self.client_linear_modifier {
+            if (self.needs_bit_depth_subsampling || self.needs_linearization) && !self.has_scratch()
+            {
                 return;
-            } else {
-                None
-            };
+            }
 
             let stream_info = match &self.decoder {
-                C2Decoder::ImportingDecoder(decoder) => decoder.stream_info().map(|x| x.clone()),
-                C2Decoder::ConvertingDecoder(decoder) => decoder.stream_info().map(|x| x.clone()),
+                C2Decoder::ImportingDecoder(decoder, _) => decoder.stream_info().map(|x| x.clone()),
+                C2Decoder::ConvertingDecoder(decoder, _) => {
+                    decoder.stream_info().map(|x| x.clone())
+                }
             };
             match &mut self.decoder {
-                C2Decoder::ImportingDecoder(decoder) => match decoder.next_event() {
+                C2Decoder::ImportingDecoder(decoder, scratch_frame) => match decoder.next_event() {
                     Some(DecoderEvent::FrameReady(ReadyFrame::CSD(timestamp))) => {
                         let drain = self.get_drain_status(timestamp);
                         (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
@@ -309,19 +314,20 @@ where
                     Some(DecoderEvent::FrameReady(ReadyFrame::Frame(frame))) => {
                         frame.sync().unwrap();
                         let timestamp = external_timestamp(frame.timestamp());
+                        let scratch_frame = scratch_frame.take();
                         let drain = self.get_drain_status(timestamp);
                         let mut frame = frame.video_frame();
-                        if self.needs_bit_depth_subsampling || self.client_linear_modifier {
+                        if self.needs_bit_depth_subsampling || self.needs_linearization {
                             #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
                             let processed_frame =
-                                self.subsample_or_linearize(frame, scratch_frame.unwrap());
+                                self.subsample_or_linearize(&*frame, scratch_frame.unwrap());
 
                             #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
                             let processed_frame =
-                                self.subsample_or_linearize_opt(frame, scratch_frame.unwrap());
+                                self.subsample_or_linearize_opt(&*frame, scratch_frame.unwrap());
 
                             frame = match processed_frame {
-                                Ok(frame) => frame,
+                                Ok(frame) => Arc::new(frame),
                                 Err(_) => return,
                             };
                         }
@@ -335,7 +341,9 @@ where
                     }
                     Some(DecoderEvent::FormatChanged) => match stream_info {
                         Some(mut stream_info) => {
-                            if self.decoder_modifier == DrmModifier::I915_y_tiled.into() {
+                            if self.decoder_modifier == DrmModifier::I915_y_tiled.into()
+                                || self.decoder_modifier == DRM_MODIFIER_4_TILE
+                            {
                                 // Sometimes gralloc will give us linear buffers with incorrect
                                 // alignment, so we leverage coded_size to make sure the alignment
                                 // is appropriate for the decoder's tiling scheme. Note that
@@ -352,23 +360,28 @@ where
                                         2 * Y_TILE_HEIGHT as u32,
                                     ),
                                 };
-                                if !self.needs_bit_depth_subsampling && self.client_linear_modifier
-                                {
+                                if !self.needs_bit_depth_subsampling && self.needs_linearization {
                                     stream_info.linear = true;
                                     stream_info.min_num_frames += 1;
                                 }
                             }
 
-                            let (client_linear_modifier, needs_bit_depth_subsampling) =
+                            let (needs_linearization, needs_bit_depth_subsampling) =
                                 (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
 
-                            if !self.needs_bit_depth_subsampling && needs_bit_depth_subsampling {
+                            if !(self.needs_bit_depth_subsampling | self.needs_linearization)
+                                && (needs_linearization | needs_bit_depth_subsampling)
+                            {
                                 // We only want this logic to trigger once so that we don't end up
                                 // with an endless chain of alloc_cb proxies.
                                 let alloc_cb_clone = self.alloc_cb.clone();
+                                let decoder_modifier = self.decoder_modifier;
                                 self.alloc_cb = Arc::new(Mutex::new(move || -> Option<V> {
                                     (*alloc_cb_clone.lock().unwrap())().map(|mut x| -> V {
-                                        x.upcast().expect("Error upcasting frame!");
+                                        if needs_bit_depth_subsampling {
+                                            x.upcast().expect("Error upcasting frame!");
+                                        }
+                                        x.set_modifier(decoder_modifier);
                                         x
                                     })
                                 }));
@@ -377,10 +390,10 @@ where
                             // Detached surface mode will sometimes erroneously set these values
                             // to false, so we use bitwise OR to make their status "sticky" for the
                             // lifetime of the decoder.
-                            self.client_linear_modifier |= client_linear_modifier;
+                            self.needs_linearization |= needs_linearization;
                             self.needs_bit_depth_subsampling |= needs_bit_depth_subsampling;
 
-                            self.scratch_frame = None;
+                            *scratch_frame = None;
 
                             // Retry the frame that caused the format change.
                             self.awaiting_job_event.write(1).unwrap();
@@ -395,59 +408,105 @@ where
                     },
                     _ => break,
                 },
-                C2Decoder::ConvertingDecoder(decoder) => match decoder.next_event() {
-                    Some(DecoderEvent::FrameReady(ReadyFrame::CSD(timestamp))) => {
-                        let drain = self.get_drain_status(timestamp);
-                        (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
-                            // CSD timestamps are already external.
-                            timestamp: timestamp,
-                            drain: drain,
-                            ..Default::default()
-                        });
+                C2Decoder::ConvertingDecoder(decoder, scratch_frame) => {
+                    match decoder.next_event() {
+                        Some(DecoderEvent::FrameReady(ReadyFrame::CSD(timestamp))) => {
+                            let drain = self.get_drain_status(timestamp);
+                            (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
+                                // CSD timestamps are already external.
+                                timestamp: timestamp,
+                                drain: drain,
+                                ..Default::default()
+                            });
+                        }
+                        Some(DecoderEvent::FrameReady(ReadyFrame::Frame(frame))) => {
+                            frame.sync().unwrap();
+                            let aux_frame = &*frame.video_frame();
+                            let mut dst_frame = (*aux_frame.external.lock().unwrap())
+                                .take()
+                                .expect("Received the same auxiliary frame twice!");
+                            let src_frame = &aux_frame.internal;
+
+                            if self.needs_linearization {
+                                let scratch_frame = scratch_frame.take().unwrap();
+                                let processed_frame =
+                                    self.subsample_or_linearize(src_frame, scratch_frame);
+                                let src_frame = match processed_frame {
+                                    Ok(frame) => frame,
+                                    Err(_) => return,
+                                };
+
+                                if let Err(err) = convert_video_frame(&src_frame, &mut dst_frame) {
+                                    log::error!("Error converting VideoFrame! {err}");
+                                    *self.state.0.lock().unwrap() = C2State::C2Error;
+                                    (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
+                                }
+                            } else {
+                                if let Err(err) = convert_video_frame(&*src_frame, &mut dst_frame) {
+                                    log::error!("Error converting VideoFrame! {err}");
+                                    *self.state.0.lock().unwrap() = C2State::C2Error;
+                                    (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
+                                }
+                            }
+
+                            let timestamp = external_timestamp(frame.timestamp());
+                            let drain = self.get_drain_status(timestamp);
+                            (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
+                                output: Some(Arc::new(dst_frame)),
+                                timestamp: timestamp,
+                                drain: drain,
+                                ..Default::default()
+                            });
+                        }
+                        Some(DecoderEvent::FormatChanged) => match stream_info {
+                            Some(mut stream_info) => {
+                                // Converting decoders always need linear buffers since the conversion
+                                // is performed by the CPU.
+                                stream_info.linear = true;
+
+                                let _ =
+                                    (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
+
+                                // We handle subsampling logic directly in `convert_video_frame()`
+                                // since we need to do a pixel format conversion anyway. Linearization,
+                                // however, we may need to perform depending on the video decoder.
+                                self.needs_bit_depth_subsampling = false;
+                                self.needs_linearization |=
+                                    self.decoder_modifier != DrmModifier::Linear.into();
+                                if self.needs_linearization {
+                                    stream_info.min_num_frames += 1;
+                                }
+
+                                self.auxiliary_frame_pool.as_mut().unwrap().resize(&stream_info);
+                                // Retry the frame that caused the format change.
+                                self.awaiting_job_event.write(1).unwrap();
+                            }
+                            None => {
+                                log::error!("Could not get stream info after format change!");
+                                *self.state.0.lock().unwrap() = C2State::C2Error;
+                                (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
+                            }
+                        },
+                        _ => break,
                     }
-                    Some(DecoderEvent::FrameReady(ReadyFrame::Frame(frame))) => {
-                        frame.sync().unwrap();
-                        let aux_frame = &*frame.video_frame();
-                        let mut dst_frame = (*aux_frame.external.lock().unwrap())
-                            .take()
-                            .expect("Received the same auxiliary frame twice!");
-                        let src_frame = &aux_frame.internal;
-                        if let Err(err) = convert_video_frame(src_frame, &mut dst_frame) {
-                            log::error!("Error converting VideoFrame! {err}");
-                            *self.state.0.lock().unwrap() = C2State::C2Error;
-                            (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
-                        }
-                        let timestamp = external_timestamp(frame.timestamp());
-                        let drain = self.get_drain_status(timestamp);
-                        (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
-                            output: Some(Arc::new(dst_frame)),
-                            timestamp: timestamp,
-                            drain: drain,
-                            ..Default::default()
-                        });
-                    }
-                    Some(DecoderEvent::FormatChanged) => match stream_info {
-                        Some(mut stream_info) => {
-                            // Converting decoders always need linear buffers since the conversion
-                            // is performed by the CPU.
-                            stream_info.linear = true;
-                            let _ = (*self.framepool_hint_cb.lock().unwrap())(stream_info.clone());
-                            self.auxiliary_frame_pool.as_mut().unwrap().resize(&stream_info);
-                            // Retry the frame that caused the format change.
-                            self.awaiting_job_event.write(1).unwrap();
-                        }
-                        None => {
-                            log::error!("Could not get stream info after format change!");
-                            *self.state.0.lock().unwrap() = C2State::C2Error;
-                            (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
-                        }
-                    },
-                    _ => break,
-                },
+                }
             }
 
-            if self.needs_bit_depth_subsampling || self.client_linear_modifier {
-                self.scratch_frame = (*self.alloc_cb.lock().unwrap())();
+            if self.needs_bit_depth_subsampling || self.needs_linearization {
+                match &mut self.decoder {
+                    C2Decoder::ImportingDecoder(_, scratch_frame) => {
+                        if scratch_frame.is_none() {
+                            let frame = (*self.alloc_cb.lock().unwrap())();
+                            *scratch_frame = frame;
+                        }
+                    }
+                    C2Decoder::ConvertingDecoder(_, scratch_frame) => {
+                        if scratch_frame.is_none() {
+                            let frame = self.auxiliary_frame_pool.as_mut().unwrap().alloc();
+                            *scratch_frame = frame;
+                        }
+                    }
+                }
             }
         }
     }
@@ -473,7 +532,7 @@ where
                 dyn FnMut(
                         StreamInfo,
                     ) -> (
-                        /*client_linear_modifier: */ bool,
+                        /*needs_linearization: */ bool,
                         /*needs_bit_depth_subsampling: */ bool,
                     ) + Send
                     + 'static,
@@ -485,13 +544,14 @@ where
         let mut backend = B::new(options)?;
         let backend_fourccs = backend.supported_output_formats(input_fourcc)?;
         let decoder_modifier = backend.modifier();
-        let client_linear_modifier = false;
+        let needs_linearization = false;
 
         let (auxiliary_frame_pool, decoder) = if backend_fourccs.contains(&output_fourcc) {
             (
                 None,
                 C2Decoder::ImportingDecoder(
                     backend.get_decoder(EncodedFormat::from(input_fourcc))?,
+                    None,
                 ),
             )
         } else {
@@ -502,8 +562,7 @@ where
                         .expect("Could not open GBM device!"),
                 );
                 let framepool = FramePool::new(move |stream_info: &StreamInfo| {
-                    // TODO: Query the driver for these alignment params.
-                    <Arc<GbmDevice> as Clone>::clone(&gbm_device)
+                    let mut ret = <Arc<GbmDevice> as Clone>::clone(&gbm_device)
                         .new_frame(
                             Fourcc::from(stream_info.format),
                             stream_info.display_resolution.clone(),
@@ -512,12 +571,15 @@ where
                         )
                         .expect("Could not allocate frame for auxiliary frame pool!")
                         .to_generic_dma_video_frame()
-                        .expect("Could not export GBM frame to DMA frame!")
+                        .expect("Could not export GBM frame to DMA frame!");
+                    ret.set_modifier(DrmModifier::Linear.into());
+                    ret
                 });
                 (
                     Some(framepool),
                     C2Decoder::ConvertingDecoder(
                         backend.get_decoder(EncodedFormat::from(input_fourcc))?,
+                        None,
                     ),
                 )
             }
@@ -533,6 +595,7 @@ where
                     Some(framepool),
                     C2Decoder::ConvertingDecoder(
                         backend.get_decoder(EncodedFormat::from(input_fourcc))?,
+                        None,
                     ),
                 )
             }
@@ -552,9 +615,8 @@ where
             state: state,
             drain_status: None,
             decoder_modifier: decoder_modifier,
-            client_linear_modifier: client_linear_modifier,
+            needs_linearization: needs_linearization,
             output_fourcc: output_fourcc,
-            scratch_frame: None,
             needs_bit_depth_subsampling: false,
             _phantom: Default::default(),
         })
@@ -568,8 +630,8 @@ where
             .epoll_fd
             .add(
                 match &self.decoder {
-                    C2Decoder::ImportingDecoder(decoder) => decoder.poll_fd(),
-                    C2Decoder::ConvertingDecoder(decoder) => decoder.poll_fd(),
+                    C2Decoder::ImportingDecoder(decoder, _) => decoder.poll_fd(),
+                    C2Decoder::ConvertingDecoder(decoder, _) => decoder.poll_fd(),
                 },
                 EpollEvent::new(EpollFlags::EPOLLIN, 1),
             )
@@ -588,11 +650,30 @@ where
                 self.awaiting_job_event.read().unwrap();
             }
 
-            if (self.needs_bit_depth_subsampling || self.client_linear_modifier)
-                && self.scratch_frame.is_none()
-            {
-                self.scratch_frame = (*self.alloc_cb.lock().unwrap())();
-                if self.scratch_frame.is_none() {
+            if self.needs_bit_depth_subsampling || self.needs_linearization {
+                let has_scratch = match &mut self.decoder {
+                    C2Decoder::ImportingDecoder(_, scratch_frame) => {
+                        if scratch_frame.is_none() {
+                            let frame = (*self.alloc_cb.lock().unwrap())();
+                            let has_scratch = frame.is_some();
+                            *scratch_frame = frame;
+                            has_scratch
+                        } else {
+                            true
+                        }
+                    }
+                    C2Decoder::ConvertingDecoder(_, scratch_frame) => {
+                        if scratch_frame.is_none() {
+                            let frame = self.auxiliary_frame_pool.as_mut().unwrap().alloc();
+                            let has_scratch = frame.is_some();
+                            *scratch_frame = frame;
+                            has_scratch
+                        } else {
+                            true
+                        }
+                    }
+                };
+                if !has_scratch {
                     self.check_events();
                     continue;
                 }
@@ -606,13 +687,13 @@ where
                 let bitstream = job.input.as_slice();
                 let decode_result = if !job.input.is_empty() {
                     match &mut self.decoder {
-                        C2Decoder::ImportingDecoder(decoder) => decoder.decode(
+                        C2Decoder::ImportingDecoder(decoder, _) => decoder.decode(
                             job.timestamp,
                             bitstream,
                             job.codec_specific_data,
                             &mut *self.alloc_cb.lock().unwrap(),
                         ),
-                        C2Decoder::ConvertingDecoder(decoder) => decoder.decode(
+                        C2Decoder::ConvertingDecoder(decoder, _) => decoder.decode(
                             job.timestamp,
                             bitstream,
                             job.codec_specific_data,
@@ -641,8 +722,8 @@ where
                         } else {
                             if job.get_drain() != DrainMode::NoDrain {
                                 let flush_result = match &mut self.decoder {
-                                    C2Decoder::ImportingDecoder(decoder) => decoder.flush(),
-                                    C2Decoder::ConvertingDecoder(decoder) => decoder.flush(),
+                                    C2Decoder::ImportingDecoder(decoder, _) => decoder.flush(),
+                                    C2Decoder::ConvertingDecoder(decoder, _) => decoder.flush(),
                                 };
                                 self.drain_status = Some((job.timestamp, job.get_drain()));
                                 if let Err(_) = flush_result {
@@ -656,10 +737,10 @@ where
 
                             if !job.contains_visible_frame {
                                 match &mut self.decoder {
-                                    C2Decoder::ImportingDecoder(decoder) => {
+                                    C2Decoder::ImportingDecoder(decoder, _) => {
                                         decoder.queue_empty_frame(job.timestamp)
                                     }
-                                    C2Decoder::ConvertingDecoder(decoder) => {
+                                    C2Decoder::ConvertingDecoder(decoder, _) => {
                                         decoder.queue_empty_frame(job.timestamp)
                                     }
                                 };
@@ -682,6 +763,9 @@ where
             self.check_events();
         }
 
-        self.scratch_frame = None;
+        match &mut self.decoder {
+            C2Decoder::ImportingDecoder(_, scratch_frame) => *scratch_frame = None,
+            C2Decoder::ConvertingDecoder(_, scratch_frame) => *scratch_frame = None,
+        }
     }
 }

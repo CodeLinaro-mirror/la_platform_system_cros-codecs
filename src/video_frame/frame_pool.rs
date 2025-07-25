@@ -47,6 +47,10 @@ impl<V: VideoFrame> VideoFrame for PooledVideoFrame<V> {
         self.inner.as_ref().unwrap().modifier()
     }
 
+    fn set_modifier(&mut self, modifier: u64) {
+        self.inner.as_mut().unwrap().set_modifier(modifier)
+    }
+
     fn resolution(&self) -> Resolution {
         self.inner.as_ref().unwrap().resolution()
     }

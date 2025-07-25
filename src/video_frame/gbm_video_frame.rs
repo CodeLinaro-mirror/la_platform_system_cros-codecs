@@ -194,6 +194,7 @@ pub struct GbmVideoFrame {
     // to V4L2.
     #[cfg(feature = "v4l2")]
     export_handles: Vec<DmaBufHandle<File>>,
+    override_modifier: Option<u64>,
 }
 
 impl GbmVideoFrame {
@@ -337,8 +338,16 @@ impl VideoFrame for GbmVideoFrame {
     }
 
     fn modifier(&self) -> u64 {
-        // SAFETY: This assumes self.bo[0] contains a valid GBM buffer object.
-        unsafe { gbm_bo_get_modifier(self.bo[0]) }
+        self.override_modifier
+            .or_else(|| -> Option<u64> {
+                // SAFETY: This assumes self.bo[0] contains a valid GBM buffer object.
+                Some(unsafe { gbm_bo_get_modifier(self.bo[0]) })
+            })
+            .unwrap()
+    }
+
+    fn set_modifier(&mut self, modifier: u64) {
+        self.override_modifier = Some(modifier);
     }
 
     fn resolution(&self) -> Resolution {
@@ -516,6 +525,7 @@ impl GbmDevice {
             _device: Some(Arc::clone(&self)),
             #[cfg(feature = "v4l2")]
             export_handles: vec![],
+            override_modifier: None,
         };
 
         if ret.is_compressed() {
@@ -660,6 +670,7 @@ impl GbmDevice {
             bo: vec![],
             export_handles: vec![],
             _device: Some(Arc::clone(&self)),
+            override_modifier: None,
         };
 
         if strides.is_empty() || native_handle.is_empty() {
@@ -749,6 +760,7 @@ impl GbmDevice {
             resolution: Resolution { width: descriptor.width, height: descriptor.height },
             coded_resolution: Resolution { width: descriptor.width, height: descriptor.height },
             bo: vec![],
+            override_modifier: None,
         };
 
         let buffers = [
