@@ -182,12 +182,14 @@ where
     }
 
     #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-    fn subsample_or_linearize(
+    fn subsample_or_linearize_opt(
         &self,
         mut frame: Arc<V>,
         mut scratch_frame: V,
     ) -> Result<Arc<V>, String> {
-        if self.needs_bit_depth_subsampling {
+        if self.needs_bit_depth_subsampling
+            && self.decoder_modifier == DrmModifier::I915_y_tiled.into()
+        {
             {
                 let src_plane_sizes = frame.get_plane_size();
                 let src_plane_pitches = frame.get_plane_pitch();
@@ -205,13 +207,13 @@ where
                     // `as` here. Fortunately because we know the pixel format ahead of time, we
                     // know this value will only ever be 1.0 or 2.0.
                     let aligned_width = align_up(
-                        align_up(frame.resolution().width.try_into().unwrap(), Y_TILE_WIDTH),
-                        src_hor_subsample[i],
+                        frame.resolution().width.try_into().unwrap(),
+                        src_hor_subsample[i] * Y_TILE_WIDTH,
                     ) / src_hor_subsample[i]
                         * (src_bpp[i] as usize);
                     let aligned_height = align_up(
-                        align_up(frame.resolution().height.try_into().unwrap(), Y_TILE_HEIGHT),
-                        src_vert_subsample[i],
+                        frame.resolution().height.try_into().unwrap(),
+                        src_vert_subsample[i] * Y_TILE_HEIGHT,
                     ) / src_vert_subsample[i];
                     y_detile_p010_to_nv12(
                         *dst_planes[i].borrow_mut(),
@@ -225,27 +227,11 @@ where
             }
             scratch_frame.downcast().expect("Error downcasting frame!");
             Ok(Arc::new(scratch_frame))
-        } else if self.client_linear_modifier
-            && scratch_frame.modifier() == DrmModifier::Linear.into()
-        {
-            if let Err(msg) = modifier_conversion(
-                &*frame,
-                self.decoder_modifier,
-                &mut scratch_frame,
-                DrmModifier::Linear.into(),
-            ) {
-                log::debug!("Error converting modifiers: {}", msg);
-                *self.state.0.lock().unwrap() = C2State::C2Error;
-                (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
-                return Err("Error converting modifiers".to_string());
-            }
-            Ok(Arc::new(scratch_frame))
         } else {
-            Ok(frame)
+            self.subsample_or_linearize(frame, scratch_frame)
         }
     }
 
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
     fn subsample_or_linearize(
         &self,
         mut frame: Arc<V>,
@@ -326,8 +312,15 @@ where
                         let drain = self.get_drain_status(timestamp);
                         let mut frame = frame.video_frame();
                         if self.needs_bit_depth_subsampling || self.client_linear_modifier {
-                            frame = match self.subsample_or_linearize(frame, scratch_frame.unwrap())
-                            {
+                            #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2")))]
+                            let processed_frame =
+                                self.subsample_or_linearize(frame, scratch_frame.unwrap());
+
+                            #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+                            let processed_frame =
+                                self.subsample_or_linearize_opt(frame, scratch_frame.unwrap());
+
+                            frame = match processed_frame {
                                 Ok(frame) => frame,
                                 Err(_) => return,
                             };
