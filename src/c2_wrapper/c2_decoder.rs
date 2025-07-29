@@ -244,7 +244,7 @@ where
                 &mut scratch_frame,
                 DrmModifier::Linear.into(),
             ) {
-                log::debug!("Error converting modifiers: {}", msg);
+                log::error!("Error converting modifiers: {}", msg);
                 *self.state.0.lock().unwrap() = C2State::C2Error;
                 (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                 return Err("Error converting modifiers".to_string());
@@ -388,7 +388,7 @@ where
                             return;
                         }
                         None => {
-                            log::debug!("Could not get stream info after format change!");
+                            log::error!("Could not get stream info after format change!");
                             *self.state.0.lock().unwrap() = C2State::C2Error;
                             (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                         }
@@ -413,7 +413,7 @@ where
                             .expect("Received the same auxiliary frame twice!");
                         let src_frame = &aux_frame.internal;
                         if let Err(err) = convert_video_frame(src_frame, &mut dst_frame) {
-                            log::debug!("Error converting VideoFrame! {err}");
+                            log::error!("Error converting VideoFrame! {err}");
                             *self.state.0.lock().unwrap() = C2State::C2Error;
                             (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                         }
@@ -437,7 +437,7 @@ where
                             self.awaiting_job_event.write(1).unwrap();
                         }
                         None => {
-                            log::debug!("Could not get stream info after format change!");
+                            log::error!("Could not get stream info after format change!");
                             *self.state.0.lock().unwrap() = C2State::C2Error;
                             (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                         }
@@ -646,7 +646,7 @@ where
                                 };
                                 self.drain_status = Some((job.timestamp, job.get_drain()));
                                 if let Err(_) = flush_result {
-                                    log::debug!("Error handling drain request!");
+                                    log::error!("Error handling drain request!");
                                     *self.state.0.lock().unwrap() = C2State::C2Error;
                                     (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                                 } else {
@@ -671,7 +671,7 @@ where
                         break;
                     }
                     Err(e) => {
-                        log::debug!("Unhandled error message from decoder {e:?}");
+                        log::error!("Unhandled error message from decoder {e:?}");
                         *self.state.0.lock().unwrap() = C2State::C2Error;
                         (*self.error_cb.lock().unwrap())(C2Status::C2BadValue);
                         break;
