@@ -42,8 +42,6 @@ impl C2DecoderBackend for C2V4L2Decoder {
     }
 
     fn supported_output_formats(&self, fourcc: Fourcc) -> Result<Vec<Fourcc>, String> {
-        // TODO(bchoobineh): Update to support HEVC when we support V4L2 HEVC stateless decoding.
-        // TODO(bchoobineh): Update logic to support 10 bit streams.
         let devices = enumerate_devices(fourcc_for_v4l2_stateless(fourcc)?);
         let (video_device_path, _) = match devices {
             Some(paths) => paths,
