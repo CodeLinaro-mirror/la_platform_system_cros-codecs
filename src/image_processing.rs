@@ -1270,14 +1270,28 @@ pub const Y_TILE_HEIGHT: usize = Y_TILE_HEIGHT_IN_SUBTILES * Y_SUBTILE_HEIGHT;
 pub const Y_TILE_SIZE: usize = Y_TILE_WIDTH * Y_TILE_HEIGHT;
 
 // TODO: Consider SIMD'ifying this function
-pub fn detile_y_tile(dst: &mut [u8], src: &[u8], width: usize, height: usize) {
-    let tiles_per_row = width / Y_TILE_WIDTH;
+pub fn detile_y_tile(
+    dst: &mut [u8],
+    src: &[u8],
+    width: usize,
+    height: usize,
+    src_stride: usize,
+    dst_stride: usize,
+) {
+    assert!(width % Y_TILE_WIDTH == 0);
+    assert!(height % Y_TILE_HEIGHT == 0);
+    assert!(src_stride * height <= src.len());
+    assert!(src_stride >= width);
+    assert!(dst_stride * height <= dst.len());
+    assert!(dst_stride >= width);
+
+    let tiles_per_row = src_stride / Y_TILE_WIDTH;
     for y in 0..height {
         let tile_y = y / Y_TILE_HEIGHT;
         let intra_tile_y = y % Y_TILE_HEIGHT;
         let subtile_y = intra_tile_y / Y_SUBTILE_HEIGHT;
         let intra_subtile_y = intra_tile_y % Y_SUBTILE_HEIGHT;
-        let mut dst_idx = y * width;
+        let mut dst_idx = y * dst_stride;
         let src_base_idx = tile_y * tiles_per_row * Y_TILE_SIZE
             + subtile_y * Y_SUBTILE_SIZE
             + intra_subtile_y * Y_SUBTILE_WIDTH;
@@ -1520,15 +1534,76 @@ fn y_detile_p010_to_nv12_helper(
     }
 }
 
+/// 4-Tiling is essentially a variant of Y-Tiling, but with some extra swizzling of the subtiles
+/// within the page tile. For a full description of the format, see
+/// https://docs.mesa3d.org/isl/tiling.html#tile4
+pub fn detile_4_tile(
+    dst: &mut [u8],
+    src: &[u8],
+    width: usize,
+    height: usize,
+    src_stride: usize,
+    dst_stride: usize,
+) {
+    assert!(width % Y_TILE_WIDTH == 0);
+    assert!(height % Y_TILE_HEIGHT == 0);
+    assert!(src_stride * height <= src.len());
+    assert!(src_stride >= width);
+    assert!(dst_stride * height <= dst.len());
+    assert!(dst_stride >= width);
+
+    let mut src_offset = 0;
+    let mut src_row_offset = 0;
+    for tile_y in (0..height).step_by(Y_TILE_HEIGHT) {
+        src_offset = src_row_offset;
+        for tile_x in (0..width).step_by(Y_TILE_WIDTH) {
+            let mut dst_offset = tile_y * dst_stride + tile_x;
+            for subtile_y in (0..Y_TILE_HEIGHT_IN_SUBTILES) {
+                for _y in (0..Y_SUBTILE_HEIGHT) {
+                    dst[dst_offset..dst_offset + 0x10]
+                        .copy_from_slice(&src[src_offset..src_offset + 0x10]);
+                    dst[dst_offset + 0x10..dst_offset + 0x20]
+                        .copy_from_slice(&src[src_offset + 0x40..src_offset + 0x50]);
+                    dst[dst_offset + 0x20..dst_offset + 0x30]
+                        .copy_from_slice(&src[src_offset + 0x80..src_offset + 0x90]);
+                    dst[dst_offset + 0x30..dst_offset + 0x40]
+                        .copy_from_slice(&src[src_offset + 0xc0..src_offset + 0xd0]);
+
+                    dst[dst_offset + 0x40..dst_offset + 0x50]
+                        .copy_from_slice(&src[src_offset + 0x200..src_offset + 0x210]);
+                    dst[dst_offset + 0x50..dst_offset + 0x60]
+                        .copy_from_slice(&src[src_offset + 0x240..src_offset + 0x250]);
+                    dst[dst_offset + 0x60..dst_offset + 0x70]
+                        .copy_from_slice(&src[src_offset + 0x280..src_offset + 0x290]);
+                    dst[dst_offset + 0x70..dst_offset + 0x80]
+                        .copy_from_slice(&src[src_offset + 0x2c0..src_offset + 0x2d0]);
+
+                    dst_offset += dst_stride;
+                    src_offset += 0x10;
+                }
+                let next_row = if (subtile_y & 1) != 0 { 0x300 } else { 0x100 };
+                src_offset += next_row - Y_SUBTILE_HEIGHT * 0x10;
+            }
+        }
+        src_row_offset += src_stride * Y_TILE_HEIGHT;
+    }
+}
+
+// The DRM crate does not yet have support for Tile-4
+pub const DRM_MODIFIER_4_TILE: u64 = 0x100000000000009;
+pub const SUPPORTED_MODIFIER_CONVERSION: &'static [(DrmModifier, DrmModifier)] = &[
+    (DrmModifier::I915_y_tiled, DrmModifier::Linear),
+    (DrmModifier::Unrecognized(DRM_MODIFIER_4_TILE), DrmModifier::Linear),
+];
+
 pub fn modifier_conversion(
     src_frame: &impl VideoFrame,
     src_modifier: u64,
     dst_frame: &mut impl VideoFrame,
     dst_modifier: u64,
 ) -> Result<(), String> {
-    if src_modifier != DrmModifier::I915_y_tiled.into()
-        || dst_modifier != DrmModifier::Linear.into()
-    {
+    let conversion = (DrmModifier::from(src_modifier), DrmModifier::from(dst_modifier));
+    if !SUPPORTED_MODIFIER_CONVERSION.iter().any(|x| *x == conversion) {
         return Err(format!(
             "Unsupported modifier conversion {:?} -> {:?}",
             DrmModifier::from(src_modifier),
@@ -1537,24 +1612,51 @@ pub fn modifier_conversion(
     }
 
     let plane_sizes = dst_frame.get_plane_size();
-    let plane_pitches = dst_frame.get_plane_pitch();
+    let src_plane_pitches = src_frame.get_plane_pitch();
+    let dst_plane_pitches = dst_frame.get_plane_pitch();
+    let hor_subsample = src_frame.get_horizontal_subsampling();
+    let vert_subsample = src_frame.get_vertical_subsampling();
+    let bpp = src_frame.get_bytes_per_element();
     let src_mapping = src_frame.map().expect("Unable to map modifier convert src!");
     let src_planes = src_mapping.get();
     let resolution = dst_frame.resolution();
     let dst_mapping = dst_frame.map_mut().expect("Unable to map modifier convert dst!");
     let dst_planes = dst_mapping.get();
     for i in 0..plane_sizes.len() {
-        if plane_pitches[i] % Y_TILE_WIDTH != 0
-            || (plane_sizes[i] / plane_pitches[i]) % Y_TILE_HEIGHT != 0
-        {
-            return Err("Invalid alignment on Y-tiled buffer!".into());
-        }
-        detile_y_tile(
-            *dst_planes[i].borrow_mut(),
-            src_planes[i],
-            plane_pitches[i],
-            plane_sizes[i] / plane_pitches[i],
+        let aligned_width = align_up(
+            align_up(src_frame.resolution().width.try_into().unwrap(), hor_subsample[i])
+                / hor_subsample[i]
+                * (bpp[i] as usize),
+            Y_TILE_WIDTH,
         );
+        let aligned_height = align_up(
+            align_up(src_frame.resolution().height.try_into().unwrap(), vert_subsample[i])
+                / vert_subsample[i],
+            Y_TILE_HEIGHT,
+        );
+        match conversion {
+            (DrmModifier::I915_y_tiled, DrmModifier::Linear) => {
+                detile_y_tile(
+                    *dst_planes[i].borrow_mut(),
+                    src_planes[i],
+                    aligned_width,
+                    aligned_height,
+                    src_plane_pitches[i],
+                    dst_plane_pitches[i],
+                );
+            }
+            (DrmModifier::Unrecognized(DRM_MODIFIER_4_TILE), DrmModifier::Linear) => {
+                detile_4_tile(
+                    *dst_planes[i].borrow_mut(),
+                    src_planes[i],
+                    aligned_width,
+                    aligned_height,
+                    src_plane_pitches[i],
+                    dst_plane_pitches[i],
+                );
+            }
+            _ => panic!("Invalid conversion!"),
+        }
     }
 
     Ok(())

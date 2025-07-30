@@ -106,6 +106,10 @@ impl VideoFrame for V4l2MmapVideoFrame {
         0
     }
 
+    fn set_modifier(&mut self, modifier: u64) {
+        assert!(modifier == 0);
+    }
+
     fn resolution(&self) -> Resolution {
         self.resolution.clone()
     }

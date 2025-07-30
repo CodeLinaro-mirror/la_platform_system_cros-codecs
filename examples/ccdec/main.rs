@@ -52,6 +52,8 @@ use crate::util::golden_md5s;
 use crate::util::Args;
 use crate::util::Md5Computation;
 
+use drm_fourcc::DrmModifier;
+
 mod md5;
 mod util;
 
@@ -115,7 +117,7 @@ fn main() {
         GbmDevice::open(PathBuf::from("/dev/dri/renderD128")).expect("Could not open GBM device!"),
     );
     let framepool = Arc::new(Mutex::new(FramePool::new(move |stream_info: &StreamInfo| {
-        <Arc<GbmDevice> as Clone>::clone(&gbm_device)
+        let mut ret = <Arc<GbmDevice> as Clone>::clone(&gbm_device)
             .new_frame(
                 Fourcc::from(args.output_format),
                 stream_info.display_resolution,
@@ -124,7 +126,9 @@ fn main() {
             )
             .expect("Could not allocate frame for frame pool!")
             .to_generic_dma_video_frame()
-            .expect("Could not export GBM frame to DMA frame!")
+            .expect("Could not export GBM frame to DMA frame!");
+        ret.set_modifier(DrmModifier::Linear.into());
+        ret
     })));
     // This is a workaround to get "copy by clone" semantics for closure variable capture since
     // Rust lacks the appropriate syntax to express this concept.

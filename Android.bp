@@ -94,6 +94,7 @@ rust_defaults {
         "libandroid_logger",
         "libargh",
         "libcros_codecs",
+        "libdrm_fourcc",
         "libenv_logger",
         "liblog_rust",
     ],
