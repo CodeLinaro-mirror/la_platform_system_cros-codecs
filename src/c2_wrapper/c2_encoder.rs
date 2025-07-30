@@ -50,6 +50,7 @@ use crate::DecodedFormat;
 use crate::EncodedFormat;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
+use crate::Rect;
 use crate::Resolution;
 use crate::TransferFunction;
 
@@ -292,7 +293,7 @@ where
         let _ = (*framepool_hint_cb.lock().unwrap())(StreamInfo {
             format: REAL_INPUT_FORMAT,
             coded_resolution: coded_resolution.clone(),
-            display_resolution: visible_resolution.clone(),
+            display_rect: Rect::from(visible_resolution.clone()),
             min_num_frames: match encoded_format {
                 // TODO: Chosen arbitrarily. Do we ever use more than one reference frame for H264?
                 EncodedFormat::H264 | EncodedFormat::H265 => 4,

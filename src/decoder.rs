@@ -26,6 +26,7 @@ use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
 use crate::MatrixCoefficients;
+use crate::Rect;
 use crate::Resolution;
 use crate::TransferFunction;
 
@@ -66,8 +67,8 @@ pub struct StreamInfo {
     pub format: DecodedFormat,
     /// Coded resolution of the stream, i.e. minimum size of the frames to be decoded into.
     pub coded_resolution: Resolution,
-    /// Display resolution of the stream, i.e. the part of the decoded frames we want to display.
-    pub display_resolution: Resolution,
+    /// Display rectangle of the stream, i.e. the part of the decoded frames we want to display.
+    pub display_rect: Rect,
     /// Minimum number of output frames per layer required for decoding to proceed.
     ///
     /// Codecs keep some frames as references and cannot decode immediately into them again after
@@ -104,8 +105,8 @@ pub trait DecodedHandle {
     /// Returns the coded resolution at the time this handle was decoded.
     fn coded_resolution(&self) -> Resolution;
 
-    /// Returns the display resolution at the time this handle was decoded.
-    fn display_resolution(&self) -> Resolution;
+    /// Returns the display rectangle at the time this handle was decoded.
+    fn display_rect(&self) -> Rect;
 
     /// Returns `true` if this handle has been completely decoded.
     fn is_ready(&self) -> bool;
@@ -133,8 +134,8 @@ where
         self.as_ref().coded_resolution()
     }
 
-    fn display_resolution(&self) -> Resolution {
-        self.as_ref().display_resolution()
+    fn display_rect(&self) -> Rect {
+        self.as_ref().display_rect()
     }
 
     fn is_ready(&self) -> bool {

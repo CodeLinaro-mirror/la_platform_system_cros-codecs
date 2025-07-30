@@ -133,6 +133,16 @@ pub struct Rect {
     pub height: u32,
 }
 
+impl Rect {
+    fn extent_width(&self) -> u32 {
+        self.x + self.width
+    }
+
+    fn extent_height(&self) -> u32 {
+        self.y + self.height
+    }
+}
+
 impl From<Rect> for Resolution {
     fn from(value: Rect) -> Self {
         Self { width: value.width - value.x, height: value.height - value.y }

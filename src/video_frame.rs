@@ -13,6 +13,7 @@ use crate::utils::align_up;
 use crate::DecodedFormat;
 use crate::EncodedFormat;
 use crate::Fourcc;
+use crate::Rect;
 use crate::Resolution;
 
 pub mod auxiliary_video_frame;
@@ -98,8 +99,8 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
     //    those buffers back to Linear to more closely replicate the production behavior.
     fn set_modifier(&mut self, modifier: u64);
 
-    // Outputs visible resolution. Use pitch and plane size for coded resolution calculations.
-    fn resolution(&self) -> Resolution;
+    // Outputs visible rectangle. Use pitch and plane size for coded resolution calculations.
+    fn visible_rect(&self) -> Rect;
 
     fn is_compressed(&self) -> bool {
         match self.fourcc().to_string().as_str() {
@@ -292,12 +293,14 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
         let bytes_per_element = self.get_bytes_per_element();
         let plane_pitch = self.get_plane_pitch();
         let plane_size = self.get_plane_size();
+        let extent_width = self.visible_rect().extent_width();
+        let extent_height = self.visible_rect().extent_height();
 
         for plane in 0..self.num_planes() {
-            let minimum_pitch =
-                ((align_up(self.resolution().width as usize, horizontal_subsampling[plane]) as f32)
-                    * (bytes_per_element[plane])
-                    / (horizontal_subsampling[plane] as f32)) as usize;
+            let minimum_pitch = ((align_up(extent_width as usize, horizontal_subsampling[plane])
+                as f32)
+                * (bytes_per_element[plane])
+                / (horizontal_subsampling[plane] as f32)) as usize;
 
             if plane_pitch[plane] < minimum_pitch {
                 return Err(format!(
@@ -305,10 +308,9 @@ pub trait VideoFrame: Send + Sync + Sized + Debug + 'static {
                     plane, minimum_pitch, plane_pitch[plane]
                 ));
             }
-            let minimum_size =
-                align_up(self.resolution().height as usize, vertical_subsampling[plane])
-                    / vertical_subsampling[plane]
-                    * plane_pitch[plane];
+            let minimum_size = align_up(extent_height as usize, vertical_subsampling[plane])
+                / vertical_subsampling[plane]
+                * plane_pitch[plane];
             if plane_size[plane] < minimum_size {
                 return Err(format!(
                     "Size of plane {} is insufficient to accomodate format! Expected {}, got {}",

@@ -11,6 +11,7 @@ use crate::video_frame::ReadMapping;
 use crate::video_frame::VideoFrame;
 use crate::video_frame::WriteMapping;
 use crate::Fourcc;
+use crate::Rect;
 use crate::Resolution;
 
 #[cfg(feature = "v4l2")]
@@ -55,8 +56,8 @@ impl<I: VideoFrame, E: VideoFrame> VideoFrame for AuxiliaryVideoFrame<I, E> {
         self.internal.set_modifier(modifier)
     }
 
-    fn resolution(&self) -> Resolution {
-        self.internal.resolution()
+    fn visible_rect(&self) -> Rect {
+        self.internal.visible_rect()
     }
 
     fn get_plane_size(&self) -> Vec<usize> {

@@ -1044,8 +1044,12 @@ pub const SUPPORTED_CONVERSION: &'static [(DecodedFormat, DecodedFormat)] = &[
 ];
 
 pub fn convert_video_frame(src: &impl VideoFrame, dst: &mut impl VideoFrame) -> Result<(), String> {
-    let width = min(dst.resolution().width, src.resolution().width) as usize;
-    let height = min(dst.resolution().height, src.resolution().height) as usize;
+    // TODO: This code is currently converting the left and top padding pixels, but we shouldn't
+    // actually need to do that. That being said, we need to be sensitive to possible alignment
+    // requirements of SIMD conversion implementations.
+    let width = min(dst.visible_rect().extent_width(), src.visible_rect().extent_width()) as usize;
+    let height =
+        min(dst.visible_rect().extent_height(), src.visible_rect().extent_height()) as usize;
 
     let conversion = (src.decoded_format()?, dst.decoded_format()?);
     let src_pitches = src.get_plane_pitch();
@@ -1619,19 +1623,18 @@ pub fn modifier_conversion(
     let bpp = src_frame.get_bytes_per_element();
     let src_mapping = src_frame.map().expect("Unable to map modifier convert src!");
     let src_planes = src_mapping.get();
-    let resolution = dst_frame.resolution();
+    let extent_width = dst_frame.visible_rect().extent_width();
+    let extent_height = dst_frame.visible_rect().extent_height();
     let dst_mapping = dst_frame.map_mut().expect("Unable to map modifier convert dst!");
     let dst_planes = dst_mapping.get();
     for i in 0..plane_sizes.len() {
         let aligned_width = align_up(
-            align_up(src_frame.resolution().width.try_into().unwrap(), hor_subsample[i])
-                / hor_subsample[i]
+            align_up(extent_width.try_into().unwrap(), hor_subsample[i]) / hor_subsample[i]
                 * (bpp[i] as usize),
             Y_TILE_WIDTH,
         );
         let aligned_height = align_up(
-            align_up(src_frame.resolution().height.try_into().unwrap(), vert_subsample[i])
-                / vert_subsample[i],
+            align_up(extent_height.try_into().unwrap(), vert_subsample[i]) / vert_subsample[i],
             Y_TILE_HEIGHT,
         );
         match conversion {

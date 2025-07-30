@@ -27,6 +27,7 @@ use crate::DecodedFormat;
 use crate::Fourcc;
 use crate::FrameLayout;
 use crate::PlaneLayout;
+use crate::Rect;
 use crate::Resolution;
 
 use drm_fourcc::DrmFourcc;
@@ -183,7 +184,7 @@ impl<'a> Drop for GbmMapping<'a> {
 #[derive(Debug)]
 pub struct GbmVideoFrame {
     fourcc: Fourcc,
-    resolution: Resolution,
+    visible_rect: Rect,
     coded_resolution: Resolution,
     bo: Vec<*mut gbm_bo>,
     // This reference is just to create a lifetime constraint. We don't want someone to close the
@@ -246,10 +247,10 @@ impl GbmVideoFrame {
             dma_handles,
             FrameLayout {
                 format: (self.fourcc, self.modifier()),
-                size: self.resolution(),
+                size: self.coded_resolution.clone(),
                 planes: planes,
             },
-            self.coded_resolution.clone(),
+            self.visible_rect.clone(),
         )
     }
 }
@@ -350,8 +351,8 @@ impl VideoFrame for GbmVideoFrame {
         self.override_modifier = Some(modifier);
     }
 
-    fn resolution(&self) -> Resolution {
-        self.resolution.clone()
+    fn visible_rect(&self) -> Rect {
+        self.visible_rect.clone()
     }
 
     // This is a hack to mark AR24 planes as "non-contiguous" for GBM allocations. AR24 is
@@ -380,7 +381,10 @@ impl VideoFrame for GbmVideoFrame {
         for plane_idx in 0..self.num_planes() {
             ret.push(
                 plane_pitch[plane_idx]
-                    * align_up(self.resolution().height as usize, vertical_subsampling[plane_idx])
+                    * align_up(
+                        self.coded_resolution.height as usize,
+                        vertical_subsampling[plane_idx],
+                    )
                     / vertical_subsampling[plane_idx],
             );
         }
@@ -513,13 +517,13 @@ impl GbmDevice {
     pub fn new_frame(
         self: Arc<Self>,
         fourcc: Fourcc,
-        visible_resolution: Resolution,
+        visible_rect: Rect,
         coded_resolution: Resolution,
         usage: GbmUsage,
     ) -> Result<GbmVideoFrame, String> {
         let mut ret = GbmVideoFrame {
             fourcc: fourcc,
-            resolution: visible_resolution,
+            visible_rect: visible_rect,
             coded_resolution: coded_resolution.clone(),
             bo: vec![],
             _device: Some(Arc::clone(&self)),
@@ -653,167 +657,6 @@ impl GbmDevice {
         }
 
         Ok(ret)
-    }
-
-    #[cfg(feature = "v4l2")]
-    pub fn import_from_v4l2<S: DmaBufSource>(
-        self: Arc<Self>,
-        fourcc: Fourcc,
-        resolution: Resolution,
-        strides: Vec<usize>,
-        native_handle: Vec<DmaBufHandle<S>>,
-    ) -> Result<GbmVideoFrame, String> {
-        let mut ret = GbmVideoFrame {
-            fourcc: fourcc,
-            resolution: resolution.clone(),
-            coded_resolution: resolution,
-            bo: vec![],
-            export_handles: vec![],
-            _device: Some(Arc::clone(&self)),
-            override_modifier: None,
-        };
-
-        if strides.is_empty() || native_handle.is_empty() {
-            return Err("Cannot import empty V4L2 handle!".to_string());
-        }
-        if !ret.is_contiguous() && strides.len() != ret.num_planes() {
-            return Err(format!("Invalid number of strides for format {}", fourcc.to_string()));
-        }
-        if !ret.is_contiguous() && native_handle.len() != ret.num_planes() {
-            return Err(format!("Invalid number of V4L2 planes for format {}", fourcc.to_string()));
-        }
-
-        // TODO: Pass in a parameter that determines this usage rather than just OR'ing everything
-        // together.
-        let usage = gbm_bo_flags::GBM_BO_USE_LINEAR as u32;
-        if ret.is_contiguous() {
-            let bo = import_bo_from_dmabuf_fd(
-                self.device,
-                native_handle[0].0.as_fd(),
-                ret.resolution.width,
-                ret.resolution.height,
-                strides[0] as u32,
-                u32::from(fourcc),
-                usage,
-            );
-            if bo.is_null() {
-                return Err("Error importing contiguous V4L2 buffer!".to_string());
-            }
-            ret.bo.push(bo);
-        } else {
-            let horizontal_subsampling = ret.get_horizontal_subsampling();
-            let vertical_subsampling = ret.get_vertical_subsampling();
-            let bytes_per_element = ret.get_bytes_per_element();
-            for plane_idx in 0..ret.num_planes() {
-                let bo = import_bo_from_dmabuf_fd(
-                    self.device,
-                    native_handle[plane_idx].0.as_fd(),
-                    ((align_up(resolution.width as usize, horizontal_subsampling[plane_idx])
-                        / horizontal_subsampling[plane_idx]) as f32
-                        * bytes_per_element[plane_idx]) as u32,
-                    (align_up(resolution.height as usize, vertical_subsampling[plane_idx])
-                        / vertical_subsampling[plane_idx]) as u32,
-                    strides[plane_idx] as u32,
-                    DrmFourcc::R8 as u32,
-                    usage,
-                );
-                if bo.is_null() {
-                    return Err(format!("Error importing plane {}", plane_idx));
-                }
-                ret.bo.push(bo);
-            }
-        }
-
-        // SAFETY: gbm_bo_get_fd returns a new, owned FD every time it is called, so this should be
-        // safe as long as self.bo contains valid buffer objects.
-        ret.export_handles = ret
-            .bo
-            .iter()
-            .map(|bo| unsafe { DmaBufHandle::from(File::from_raw_fd(gbm_bo_get_fd(bo.clone()))) })
-            .collect::<_>();
-
-        Ok(ret)
-    }
-
-    #[cfg(feature = "vaapi")]
-    pub fn import_from_vaapi(
-        self: Arc<Self>,
-        surface: &Surface<GbmExternalBufferDescriptor>,
-    ) -> Result<GbmVideoFrame, String> {
-        let descriptor = surface
-            .export_prime()
-            .map_err(|err| format!("Could not export VA-API surface! {err:?}"))?;
-
-        if descriptor.layers.len() != 1 {
-            return Err("Cannot import more than 1 layers as a single GBM buffer".to_string());
-        }
-
-        for idx in descriptor.layers[0].object_index {
-            if idx as usize >= descriptor.objects.len() {
-                return Err("Object index {idx} out of bounds".to_string());
-            }
-        }
-
-        let mut ret = GbmVideoFrame {
-            _device: Some(Arc::clone(&self)),
-            fourcc: Fourcc::from(descriptor.fourcc),
-            resolution: Resolution { width: descriptor.width, height: descriptor.height },
-            coded_resolution: Resolution { width: descriptor.width, height: descriptor.height },
-            bo: vec![],
-            override_modifier: None,
-        };
-
-        let buffers = [
-            descriptor.objects[descriptor.layers[0].object_index[0] as usize].fd.as_raw_fd()
-                as libc::c_int,
-            -1,
-            -1,
-            -1,
-        ];
-        let mut import_data = gbm_import_fd_modifier_data {
-            width: descriptor.width,
-            height: descriptor.height,
-            format: descriptor.fourcc,
-            num_fds: 1,
-            fds: buffers,
-            strides: [
-                descriptor.layers[0].pitch[0] as libc::c_int,
-                descriptor.layers[0].pitch[1] as libc::c_int,
-                descriptor.layers[0].pitch[2] as libc::c_int,
-                descriptor.layers[0].pitch[3] as libc::c_int,
-            ],
-            offsets: [
-                descriptor.layers[0].offset[0] as libc::c_int,
-                descriptor.layers[0].offset[1] as libc::c_int,
-                descriptor.layers[0].offset[2] as libc::c_int,
-                descriptor.layers[0].offset[3] as libc::c_int,
-            ],
-            modifier: descriptor.objects[0].drm_format_modifier,
-        };
-
-        // TODO: Plumb real usage flags in here.
-        let usage = gbm_bo_flags::GBM_BO_USE_SCANOUT as u32;
-
-        // The constant in gbm_sys is wrong for some reason
-        const GBM_BO_IMPORT_FD_MODIFIER: u32 = 0x5505;
-        // SAFETY: This should be safe as long as VA-API correctly exports the DRM Prime FD. The
-        // GBM device is guaranteed to be valid or we wouldn't have instantiated the GbmDevice in
-        // the first place.
-        let bo = unsafe {
-            gbm_bo_import(
-                self.device,
-                GBM_BO_IMPORT_FD_MODIFIER,
-                &mut import_data as *mut gbm_import_fd_modifier_data as *mut libc::c_void,
-                usage,
-            )
-        };
-
-        if bo.is_null() {
-            Err("Error importing VA-API surface!".to_string())
-        } else {
-            ret.bo.push(bo);
-            Ok(ret)
-        }
     }
 }
 
