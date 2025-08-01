@@ -37,11 +37,11 @@ use crate::video_frame::VideoFrame;
 use crate::Fourcc;
 use crate::Resolution;
 
-/// The number of frames that encoder backend should initialize scratch pool with.
-const INITIAL_SCRATCH_POOL_SIZE: usize = 16;
-/// The maximum size of scratch pool size, after which the backend will refure to allocate more
+/// The number of frames that the encoder backend should initialize the scratch pool with.
+const INITIAL_SCRATCH_POOL_SIZE: usize = 0;
+/// The maximum size of scratch pool size, after which the backend will refuse to allocate more
 /// scratch frames.
-const MAX_SCRATCH_POOL_SIZE: usize = INITIAL_SCRATCH_POOL_SIZE * 4;
+const MAX_SCRATCH_POOL_SIZE: usize = 64;
 
 impl From<libva::VaError> for StatelessBackendError {
     fn from(value: libva::VaError) -> Self {
