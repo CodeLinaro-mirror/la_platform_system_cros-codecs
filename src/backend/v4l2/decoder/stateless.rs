@@ -23,6 +23,7 @@ use crate::ColorRange;
 use crate::DecodedFormat;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
+use crate::Rect;
 use crate::Resolution;
 use crate::TransferFunction;
 
@@ -103,8 +104,8 @@ impl<V: VideoFrame> DecodedHandle for V4l2StatelessDecoderHandle<V> {
         self.stream_info.coded_resolution.clone()
     }
 
-    fn display_resolution(&self) -> Resolution {
-        self.stream_info.display_resolution.clone()
+    fn display_rect(&self) -> Rect {
+        self.stream_info.display_rect.clone()
     }
 
     fn timestamp(&self) -> u64 {
@@ -137,8 +138,8 @@ impl<V: VideoFrame> V4l2StatelessDecoderBackend<V> {
             stream_info: StreamInfo {
                 format: DecodedFormat::I420,
                 min_num_frames: 0,
-                coded_resolution: Resolution::from((0, 0)),
-                display_resolution: Resolution::from((0, 0)),
+                coded_resolution: Default::default(),
+                display_rect: Default::default(),
                 range: Default::default(),
                 primaries: Default::default(),
                 transfer: Default::default(),
@@ -171,7 +172,7 @@ impl<V: VideoFrame> V4l2StatelessDecoderBackend<V> {
         }
 
         self.stream_info.format = format;
-        self.stream_info.display_resolution = Resolution::from(stream_params.visible_rect());
+        self.stream_info.display_rect = stream_params.visible_rect();
         self.stream_info.coded_resolution = coded_resolution;
         self.stream_info.min_num_frames = min_num_frames;
         self.stream_info.range = stream_params.range();

@@ -14,7 +14,7 @@ use crate::video_frame::ReadMapping;
 use crate::video_frame::VideoFrame;
 use crate::video_frame::WriteMapping;
 use crate::Fourcc;
-use crate::Resolution;
+use crate::Rect;
 
 #[cfg(feature = "v4l2")]
 use crate::v4l2r::device::Device;
@@ -51,8 +51,8 @@ impl<V: VideoFrame> VideoFrame for PooledVideoFrame<V> {
         self.inner.as_mut().unwrap().set_modifier(modifier)
     }
 
-    fn resolution(&self) -> Resolution {
-        self.inner.as_ref().unwrap().resolution()
+    fn visible_rect(&self) -> Rect {
+        self.inner.as_ref().unwrap().visible_rect()
     }
 
     fn get_plane_size(&self) -> Vec<usize> {

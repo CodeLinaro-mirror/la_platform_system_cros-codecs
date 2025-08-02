@@ -13,6 +13,7 @@ use crate::video_frame::ReadMapping;
 use crate::video_frame::VideoFrame;
 use crate::video_frame::WriteMapping;
 use crate::Fourcc;
+use crate::Rect;
 use crate::Resolution;
 
 use crate::v4l2r::device::Device;
@@ -39,7 +40,7 @@ impl<'a> WriteMapping<'a> for V4l2MmapMapping {
 
 pub struct V4l2MmapVideoFrame {
     fourcc: Fourcc,
-    resolution: Resolution,
+    visible_rect: Rect,
     handle: MmapHandle,
     device: Option<Arc<Device>>,
     queue_format: Option<Format>,
@@ -50,7 +51,7 @@ impl Debug for V4l2MmapVideoFrame {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("MmapVideoFrame")
             .field("fourcc", &self.fourcc)
-            .field("resolution", &self.resolution)
+            .field("visible_rect", &self.visible_rect)
             .field("queue_format", &self.queue_format)
             .field("buffer", &self.buffer)
             .finish()
@@ -58,10 +59,10 @@ impl Debug for V4l2MmapVideoFrame {
 }
 
 impl V4l2MmapVideoFrame {
-    pub fn new(fourcc: Fourcc, resolution: Resolution) -> Self {
+    pub fn new(fourcc: Fourcc, visible_rect: Rect) -> Self {
         let ret = V4l2MmapVideoFrame {
-            fourcc: fourcc,
-            resolution: resolution,
+            fourcc,
+            visible_rect,
             handle: MmapHandle {},
             device: None,
             queue_format: None,
@@ -110,8 +111,8 @@ impl VideoFrame for V4l2MmapVideoFrame {
         assert!(modifier == 0);
     }
 
-    fn resolution(&self) -> Resolution {
-        self.resolution.clone()
+    fn visible_rect(&self) -> Rect {
+        self.visible_rect.clone()
     }
 
     fn get_plane_size(&self) -> Vec<usize> {
@@ -122,11 +123,13 @@ impl VideoFrame for V4l2MmapVideoFrame {
                 let vertical_subsampling = self.get_vertical_subsampling();
                 let horizontal_subsampling = self.get_horizontal_subsampling();
                 let bpp = self.get_bytes_per_element();
+                let extent_width = self.visible_rect.extent_width();
+                let extent_height = self.visible_rect.extent_height();
                 for i in 0..self.num_planes() {
                     plane_size.push(
-                        ((align_up(self.resolution.width as usize, horizontal_subsampling[i])
+                        ((align_up(extent_width as usize, horizontal_subsampling[i])
                             / horizontal_subsampling[i]
-                            * align_up(self.resolution.height as usize, vertical_subsampling[i])
+                            * align_up(extent_height as usize, vertical_subsampling[i])
                             / vertical_subsampling[i]) as f32
                             * bpp[i]) as usize,
                     );
@@ -139,9 +142,12 @@ impl VideoFrame for V4l2MmapVideoFrame {
     fn get_plane_pitch(&self) -> Vec<usize> {
         match self.queue_format.as_ref() {
             Some(format) => format.plane_fmt.iter().map(|x| x.bytesperline as usize).collect(),
-            None => zip(self.get_bytes_per_element(), self.get_horizontal_subsampling())
-                .map(|x| align_up(self.resolution.width as usize, x.1) / x.1 * (x.0 as usize))
-                .collect(),
+            None => {
+                let extent_width = self.visible_rect.x + self.visible_rect.width;
+                zip(self.get_bytes_per_element(), self.get_horizontal_subsampling())
+                    .map(|x| align_up(extent_width as usize, x.1) / x.1 * (x.0 as usize))
+                    .collect()
+            }
         }
     }
 

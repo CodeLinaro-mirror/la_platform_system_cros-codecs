@@ -19,6 +19,7 @@ use crate::decoder::FramePool;
 use crate::decoder::MappableHandle;
 use crate::decoder::StreamInfo;
 use crate::DecodedFormat;
+use crate::Rect;
 use crate::Resolution;
 
 #[derive(Default)]
@@ -57,7 +58,7 @@ impl DecodedHandle for Handle {
         Default::default()
     }
 
-    fn display_resolution(&self) -> Resolution {
+    fn display_rect(&self) -> Rect {
         Default::default()
     }
 

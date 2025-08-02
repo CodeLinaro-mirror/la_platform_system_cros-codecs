@@ -210,18 +210,20 @@ where
                 let dst_mapping =
                     scratch_frame.map_mut().expect("Unable to map detile-subsample dst");
                 let dst_planes = dst_mapping.get();
+                let extent_width = frame.visible_rect().extent_width();
+                let extent_height = frame.visible_rect().extent_height();
                 for i in 0..src_plane_sizes.len() {
                     // Note there is no `TryFrom` for float -> int conversions, so we need to use
                     // `as` here. Fortunately because we know the pixel format ahead of time, we
                     // know this value will only ever be 1.0 or 2.0.
                     let aligned_width = align_up(
-                        align_up(frame.resolution().width.try_into().unwrap(), hor_subsample[i])
+                        align_up(extent_width.try_into().unwrap(), hor_subsample[i])
                             / hor_subsample[i]
                             * (bpp[i] as usize),
                         Y_TILE_WIDTH,
                     );
                     let aligned_height = align_up(
-                        align_up(frame.resolution().height.try_into().unwrap(), vert_subsample[i])
+                        align_up(extent_height.try_into().unwrap(), vert_subsample[i])
                             / vert_subsample[i],
                         Y_TILE_HEIGHT,
                     );
@@ -267,6 +269,8 @@ where
                 let plane_pitches = scratch_frame.get_plane_pitch();
                 let mapping = scratch_frame.map_mut().expect("Unable to map scratch frame!");
                 let planes = mapping.get();
+                let extent_width = frame.visible_rect().extent_width();
+                let extent_height = frame.visible_rect().extent_height();
                 p010_to_nv12(
                     None,
                     None,
@@ -276,8 +280,8 @@ where
                     None,
                     *planes[UV_PLANE].borrow_mut(),
                     plane_pitches[UV_PLANE],
-                    frame.resolution().width as usize,
-                    frame.resolution().height as usize,
+                    extent_width as usize,
+                    extent_height as usize,
                 );
             }
             scratch_frame.downcast().expect("Error downcasting frame!");
@@ -565,7 +569,7 @@ where
                     let mut ret = <Arc<GbmDevice> as Clone>::clone(&gbm_device)
                         .new_frame(
                             Fourcc::from(stream_info.format),
-                            stream_info.display_resolution.clone(),
+                            stream_info.display_rect.clone(),
                             stream_info.coded_resolution.clone(),
                             GbmUsage::Decode,
                         )
@@ -588,7 +592,7 @@ where
                 let framepool = FramePool::new(move |stream_info: &StreamInfo| {
                     V4l2MmapVideoFrame::new(
                         Fourcc::from(stream_info.format),
-                        stream_info.display_resolution.clone(),
+                        stream_info.display_rect.clone(),
                     )
                 });
                 (

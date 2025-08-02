@@ -40,6 +40,7 @@ use cros_codecs::video_frame::gbm_video_frame::GbmUsage;
 use cros_codecs::video_frame::generic_dma_video_frame::GenericDmaVideoFrame;
 use cros_codecs::video_frame::VideoFrame;
 use cros_codecs::Fourcc;
+use cros_codecs::Rect;
 use cros_codecs::Resolution;
 
 mod util;
@@ -105,7 +106,7 @@ where
     };
 
     {
-        let visible_resolution = new_frame.resolution();
+        let visible_resolution = Resolution::from(new_frame.visible_rect());
         let dst_pitches = new_frame.get_plane_pitch();
         let horizontal_subsampling = new_frame.get_horizontal_subsampling();
         let vertical_subsampling = new_frame.get_vertical_subsampling();
@@ -234,7 +235,7 @@ fn main() {
         <Arc<GbmDevice> as Clone>::clone(&gbm_device)
             .new_frame(
                 stream_info.format.into(),
-                stream_info.display_resolution,
+                stream_info.display_rect,
                 stream_info.coded_resolution,
                 GbmUsage::Encode,
             )
@@ -331,7 +332,7 @@ fn main() {
         <Arc<GbmDevice> as Clone>::clone(&gbm_device_clone)
             .new_frame(
                 stream_info.format.into(),
-                stream_info.display_resolution,
+                stream_info.display_rect,
                 stream_info.coded_resolution,
                 GbmUsage::Encode,
             )
@@ -342,7 +343,7 @@ fn main() {
     input_framepool.resize(&StreamInfo {
         format: args.fourcc,
         coded_resolution: input_coded_resolution,
-        display_resolution: Resolution::from((args.width, args.height)),
+        display_rect: Rect::from(((0, 0), (args.width, args.height))),
         min_num_frames: PIPELINE_DEPTH,
         range: Default::default(),
         primaries: Default::default(),

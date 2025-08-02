@@ -53,8 +53,8 @@ impl<V: VideoFrame> DecodedHandleTrait for DecodedHandle<V> {
         self.borrow().surface().size().into()
     }
 
-    fn display_resolution(&self) -> Resolution {
-        self.borrow().display_resolution
+    fn display_rect(&self) -> Rect {
+        self.borrow().display_rect
     }
 
     fn timestamp(&self) -> u64 {
@@ -172,19 +172,19 @@ impl<M: SurfaceMemoryDescriptor> PictureState<M> {
 pub struct VaapiDecodedHandle<V: VideoFrame> {
     backing_frame: Arc<V>,
     state: PictureState<<V as VideoFrame>::MemDescriptor>,
-    /// Actual resolution of the visible rectangle in the decoded buffer.
-    display_resolution: Resolution,
+    /// Actual visible rectangle in the decoded buffer.
+    display_rect: Rect,
 }
 
 impl<V: VideoFrame> VaapiDecodedHandle<V> {
     /// Creates a new pending handle on `surface_id`.
-    fn new(picture: VaapiPicture<V>, display_resolution: Resolution) -> anyhow::Result<Self> {
+    fn new(picture: VaapiPicture<V>, display_rect: Rect) -> anyhow::Result<Self> {
         let backing_frame = picture.backing_frame;
         let picture = picture.picture.begin()?.render()?.end()?;
         Ok(Self {
             backing_frame: backing_frame,
             state: PictureState::Pending(picture),
-            display_resolution: display_resolution,
+            display_rect,
         })
     }
 
@@ -207,7 +207,7 @@ impl<V: VideoFrame> VaapiDecodedHandle<V> {
         Ok(Self {
             backing_frame: self.backing_frame.clone(),
             state: PictureState::ShowExisting(self.state.new_from_same_surface(timestamp)),
-            display_resolution: self.display_resolution.clone(),
+            display_rect: self.display_rect.clone(),
         })
     }
 
@@ -235,7 +235,7 @@ impl<V: VideoFrame> VaapiBackend<V> {
         let init_stream_info = StreamInfo {
             format: DecodedFormat::NV12,
             coded_resolution: Resolution::from((16, 16)),
-            display_resolution: Resolution::from((16, 16)),
+            display_rect: Rect::from(((0, 0), (16, 16))),
             min_num_frames: 1,
             range: Default::default(),
             primaries: Default::default(),
@@ -278,7 +278,7 @@ impl<V: VideoFrame> VaapiBackend<V> {
     where
         for<'a> &'a StreamData: VaStreamInfo,
     {
-        self.stream_info.display_resolution = Resolution::from(stream_params.visible_rect());
+        self.stream_info.display_rect = stream_params.visible_rect();
         self.stream_info.coded_resolution = stream_params.coded_size();
         self.stream_info.min_num_frames = stream_params.min_num_surfaces();
         let rt_format = if stream_params.bit_depth() == 10 {
@@ -331,7 +331,7 @@ impl<V: VideoFrame> VaapiBackend<V> {
     {
         Ok(Rc::new(RefCell::new(VaapiDecodedHandle::new(
             picture,
-            self.stream_info.display_resolution.clone(),
+            self.stream_info.display_rect.clone(),
         )?)))
     }
 }

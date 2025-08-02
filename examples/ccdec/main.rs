@@ -120,7 +120,7 @@ fn main() {
         let mut ret = <Arc<GbmDevice> as Clone>::clone(&gbm_device)
             .new_frame(
                 Fourcc::from(args.output_format),
-                stream_info.display_resolution,
+                stream_info.display_rect,
                 stream_info.coded_resolution,
                 GbmUsage::Decode,
             )
@@ -159,8 +159,10 @@ fn main() {
             let vertical_subsampling = job.output.as_ref().unwrap().get_vertical_subsampling();
             let bpp = job.output.as_ref().unwrap().get_bytes_per_element();
             let pitches = job.output.as_ref().unwrap().get_plane_pitch();
-            let width = job.output.as_ref().unwrap().resolution().width as usize;
-            let height = job.output.as_ref().unwrap().resolution().height as usize;
+            let left = job.output.as_ref().unwrap().visible_rect().x as usize;
+            let top = job.output.as_ref().unwrap().visible_rect().y as usize;
+            let width = job.output.as_ref().unwrap().visible_rect().width as usize;
+            let height = job.output.as_ref().unwrap().visible_rect().height as usize;
             let mut frame_data: Vec<u8> = vec![];
             {
                 let frame_map =
@@ -176,8 +178,8 @@ fn main() {
                     let plane = planes[plane_idx];
                     for y in 0..plane_height {
                         frame_data.extend_from_slice(
-                            &plane
-                                [(y * pitches[plane_idx])..(y * pitches[plane_idx] + plane_width)],
+                            &plane[((y + top) * pitches[plane_idx] + left)
+                                ..((y + top) * pitches[plane_idx] + left + plane_width)],
                         );
                     }
                 }

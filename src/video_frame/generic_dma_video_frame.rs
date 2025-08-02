@@ -29,7 +29,7 @@ use crate::video_frame::{ReadMapping, VideoFrame, WriteMapping};
 use crate::video_frame::{UV_PLANE, Y_PLANE};
 #[cfg(feature = "vaapi")]
 use crate::DecodedFormat;
-use crate::{Fourcc, FrameLayout, Resolution};
+use crate::{Fourcc, FrameLayout, Rect, Resolution};
 
 use drm_fourcc::DrmModifier;
 use nix::errno::Errno;
@@ -348,8 +348,7 @@ pub struct GenericDmaVideoFrame<T: Clone + Send + Sync + Sized + Debug + 'static
     pub token: T,
     dma_handles: Vec<File>,
     layout: FrameLayout,
-    coded_width: u32,
-    coded_height: u32,
+    visible_rect: Rect,
 }
 
 // The Clone trait is implemented for GenericDmaVideoFrame (and importantly no other VideoFrame!)
@@ -370,8 +369,7 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> Clone for GenericDmaVideo
                 })
                 .collect(),
             layout: self.layout.clone(),
-            coded_width: self.coded_width,
-            coded_height: self.coded_height,
+            visible_rect: self.visible_rect,
         }
     }
 }
@@ -381,14 +379,13 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> GenericDmaVideoFrame<T> {
         token: T,
         dma_handles: Vec<File>,
         layout: FrameLayout,
-        coded_resolution: Resolution,
+        visible_rect: Rect,
     ) -> Result<GenericDmaVideoFrame<T>, String> {
         let ret = GenericDmaVideoFrame {
             token: token,
             dma_handles: dma_handles,
             layout: layout,
-            coded_width: coded_resolution.width,
-            coded_height: coded_resolution.height,
+            visible_rect,
         };
         ret.validate_frame()?;
         Ok(ret)
@@ -477,8 +474,8 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> ExternalBufferDescriptor
         ];
         VADRMPRIMESurfaceDescriptor {
             fourcc: u32::from(self.layout.format.0),
-            width: self.coded_width,
-            height: self.coded_height,
+            width: self.layout.size.width,
+            height: self.layout.size.height,
             num_objects: self.dma_handles.len() as u32,
             objects: objects.try_into().unwrap(),
             num_layers: 1,
@@ -508,8 +505,8 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> VideoFrame for GenericDma
         self.layout.format = (self.layout.format.0, modifier);
     }
 
-    fn resolution(&self) -> Resolution {
-        self.layout.size.clone()
+    fn visible_rect(&self) -> Rect {
+        self.visible_rect.clone()
     }
 
     fn get_plane_size(&self) -> Vec<usize> {
@@ -534,8 +531,9 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> VideoFrame for GenericDma
         }
 
         let pitches = self.get_plane_pitch();
-        if (self.resolution().width as usize) * 2 > pitches[Y_PLANE]
-            || (align_up(self.resolution().width, 2) as usize) * 2 > pitches[UV_PLANE]
+        let extent_width = self.visible_rect().extent_width();
+        if (extent_width as usize) * 2 > pitches[Y_PLANE]
+            || (align_up(extent_width, 2) as usize) * 2 > pitches[UV_PLANE]
         {
             return Err("Insufficient overallocation for upcasting".to_string());
         }
@@ -594,8 +592,8 @@ impl<T: Clone + Send + Sync + Sized + Debug + 'static> VideoFrame for GenericDma
             .create_surfaces(
                 rt_format,
                 Some(u32::from(self.layout.format.0)),
-                self.coded_width,
-                self.coded_height,
+                self.layout.size.width,
+                self.layout.size.height,
                 // TODO: Should we add USAGE_HINT_ENCODER support?
                 Some(UsageHint::USAGE_HINT_DECODER),
                 vec![self.clone()],
