@@ -234,20 +234,35 @@ where
 
     pub(crate) fn new_coded_buffer(
         &self,
-        rate_control: &RateControl,
+        _rate_control: &RateControl,
     ) -> StatelessBackendResult<EncCodedBuffer> {
-        // Coded buffer size multiplier. It's inteded to give head room for the encoder.
-        const CODED_SIZE_MUL: usize = 2;
+        // The logic and constants used for calculating the `coded_buffer_size` are copied from
+        // Chromium [1].
+        //
+        // TODO(b/435482824): Note that this logic doesn't consider the bitrate and framerate. We
+        // can potentially get a better number if we do. There is a function in Chromium that does
+        // use the bitrate and framerate [3] but it's not currently being used.
+        //
+        // [1] https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/gpu_video_encode_accelerator_helpers.cc;l=52-62;drc=6718b706ff100957d755554cec783840a8f1f05b
+        // [2] https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/gpu_video_encode_accelerator_helpers.cc;l=24-31;drc=6718b706ff100957d755554cec783840a8f1f05b
+        // [3] https://source.chromium.org/chromium/chromium/src/+/main:media/gpu/gpu_video_encode_accelerator_helpers.cc;l=106-123;drc=6718b706ff100957d755554cec783840a8f1f05b
 
-        // Default coded buffer size if bitrate control is not used.
-        const DEFAULT_CODED_SIZE: usize = 1_500_000;
+        const MAX_BITSTREAM_BUFFER_SIZE_IN_BYTES: usize = 2 * 1024 * 1024;
+        const PIXEL_SIZE_FOR_1080P: u32 = 1920 * 1080;
+        const PIXEL_SIZE_FOR_1440P: u32 = 2560 * 1440;
 
-        let coded_size = rate_control
-            .bitrate_target()
-            .map(|e| e as usize * CODED_SIZE_MUL)
-            .unwrap_or(DEFAULT_CODED_SIZE);
+        let coded_resolution = self.scratch_pool.coded_resolution();
+        let coded_resolution_area = coded_resolution.width * coded_resolution.height;
 
-        Ok(self.context().create_enc_coded(coded_size)?)
+        let coded_buffer_size = if coded_resolution_area > PIXEL_SIZE_FOR_1440P {
+            MAX_BITSTREAM_BUFFER_SIZE_IN_BYTES * 4
+        } else if coded_resolution_area > PIXEL_SIZE_FOR_1080P {
+            MAX_BITSTREAM_BUFFER_SIZE_IN_BYTES * 2
+        } else {
+            MAX_BITSTREAM_BUFFER_SIZE_IN_BYTES
+        };
+
+        Ok(self.context().create_enc_coded(coded_buffer_size)?)
     }
 
     // Creates an empty surface that will be filled with reconstructed picture during encoding
