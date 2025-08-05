@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
+use std::time::Duration;
 use thiserror::Error;
 
 use crate::c2_wrapper::C2DecodeJob;
@@ -648,7 +649,12 @@ where
         while *self.state.0.lock().unwrap() == C2State::C2Running {
             // Poll for decoder events or pending job events.
             let mut events = [EpollEvent::empty()];
-            let _nb_fds = self.epoll_fd.wait(&mut events, EpollTimeout::NONE).unwrap();
+            // TODO: Plumb the `fetchGraphicBlock()` fence into this EpollFD instead of just using
+            // a timeout.
+            let _nb_fds = self
+                .epoll_fd
+                .wait(&mut events, EpollTimeout::try_from(Duration::from_millis(10)).unwrap())
+                .unwrap();
 
             if events == [EpollEvent::new(EpollFlags::EPOLLIN, 2)] {
                 self.awaiting_job_event.read().unwrap();
