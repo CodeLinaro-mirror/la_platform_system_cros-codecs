@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
+use std::time::Duration;
 use thiserror::Error;
 
 use crate::c2_wrapper::C2DecodeJob;
@@ -98,14 +99,17 @@ type InternalAuxiliaryVideoFrame = V4l2MmapVideoFrame;
 // reference frames in order for this to work, so we bundle the scratch frame with the decoder to
 // ensure the types match.
 enum C2Decoder<V: VideoFrame> {
-    ImportingDecoder(DynStatelessVideoDecoder<V>, Option<V>),
+    ImportingDecoder(DynStatelessVideoDecoder<V>, VecDeque<V>),
     ConvertingDecoder(
         DynStatelessVideoDecoder<
             AuxiliaryVideoFrame<PooledVideoFrame<InternalAuxiliaryVideoFrame>, V>,
         >,
-        Option<PooledVideoFrame<InternalAuxiliaryVideoFrame>>,
+        VecDeque<PooledVideoFrame<InternalAuxiliaryVideoFrame>>,
     ),
 }
+
+// TODO: Empirically this seems to work, but we may need to reserve more scratch frames.
+const SCRATCH_QUEUE_SIZE: usize = 2;
 
 pub struct C2DecoderWorker<V, B>
 where
@@ -184,8 +188,8 @@ where
 
     fn has_scratch(&self) -> bool {
         match &self.decoder {
-            C2Decoder::ImportingDecoder(_, scratch_frame) => scratch_frame.is_some(),
-            C2Decoder::ConvertingDecoder(_, scratch_frame) => scratch_frame.is_some(),
+            C2Decoder::ImportingDecoder(_, scratch_frame) => !scratch_frame.is_empty(),
+            C2Decoder::ConvertingDecoder(_, scratch_frame) => !scratch_frame.is_empty(),
         }
     }
 
@@ -305,7 +309,7 @@ where
                 }
             };
             match &mut self.decoder {
-                C2Decoder::ImportingDecoder(decoder, scratch_frame) => match decoder.next_event() {
+                C2Decoder::ImportingDecoder(decoder, scratch_queue) => match decoder.next_event() {
                     Some(DecoderEvent::FrameReady(ReadyFrame::CSD(timestamp))) => {
                         let drain = self.get_drain_status(timestamp);
                         (*self.work_done_cb.lock().unwrap())(C2DecodeJob {
@@ -318,7 +322,7 @@ where
                     Some(DecoderEvent::FrameReady(ReadyFrame::Frame(frame))) => {
                         frame.sync().unwrap();
                         let timestamp = external_timestamp(frame.timestamp());
-                        let scratch_frame = scratch_frame.take();
+                        let scratch_frame = scratch_queue.pop_back();
                         let drain = self.get_drain_status(timestamp);
                         let mut frame = frame.video_frame();
                         if self.needs_bit_depth_subsampling || self.needs_linearization {
@@ -397,7 +401,7 @@ where
                             self.needs_linearization |= needs_linearization;
                             self.needs_bit_depth_subsampling |= needs_bit_depth_subsampling;
 
-                            *scratch_frame = None;
+                            scratch_queue.clear();
 
                             // Retry the frame that caused the format change.
                             self.awaiting_job_event.write(1).unwrap();
@@ -412,7 +416,7 @@ where
                     },
                     _ => break,
                 },
-                C2Decoder::ConvertingDecoder(decoder, scratch_frame) => {
+                C2Decoder::ConvertingDecoder(decoder, scratch_queue) => {
                     match decoder.next_event() {
                         Some(DecoderEvent::FrameReady(ReadyFrame::CSD(timestamp))) => {
                             let drain = self.get_drain_status(timestamp);
@@ -432,7 +436,7 @@ where
                             let src_frame = &aux_frame.internal;
 
                             if self.needs_linearization {
-                                let scratch_frame = scratch_frame.take().unwrap();
+                                let scratch_frame = scratch_queue.pop_back().unwrap();
                                 let processed_frame =
                                     self.subsample_or_linearize(src_frame, scratch_frame);
                                 let src_frame = match processed_frame {
@@ -498,16 +502,19 @@ where
 
             if self.needs_bit_depth_subsampling || self.needs_linearization {
                 match &mut self.decoder {
-                    C2Decoder::ImportingDecoder(_, scratch_frame) => {
-                        if scratch_frame.is_none() {
-                            let frame = (*self.alloc_cb.lock().unwrap())();
-                            *scratch_frame = frame;
+                    C2Decoder::ImportingDecoder(_, scratch_queue) => {
+                        if scratch_queue.is_empty() {
+                            if let Some(frame) = (*self.alloc_cb.lock().unwrap())() {
+                                scratch_queue.push_front(frame);
+                            }
                         }
                     }
-                    C2Decoder::ConvertingDecoder(_, scratch_frame) => {
-                        if scratch_frame.is_none() {
-                            let frame = self.auxiliary_frame_pool.as_mut().unwrap().alloc();
-                            *scratch_frame = frame;
+                    C2Decoder::ConvertingDecoder(_, scratch_queue) => {
+                        if scratch_queue.is_empty() {
+                            if let Some(frame) = self.auxiliary_frame_pool.as_mut().unwrap().alloc()
+                            {
+                                scratch_queue.push_front(frame);
+                            }
                         }
                     }
                 }
@@ -555,7 +562,7 @@ where
                 None,
                 C2Decoder::ImportingDecoder(
                     backend.get_decoder(EncodedFormat::from(input_fourcc))?,
-                    None,
+                    VecDeque::new(),
                 ),
             )
         } else {
@@ -583,7 +590,7 @@ where
                     Some(framepool),
                     C2Decoder::ConvertingDecoder(
                         backend.get_decoder(EncodedFormat::from(input_fourcc))?,
-                        None,
+                        VecDeque::new(),
                     ),
                 )
             }
@@ -599,7 +606,7 @@ where
                     Some(framepool),
                     C2Decoder::ConvertingDecoder(
                         backend.get_decoder(EncodedFormat::from(input_fourcc))?,
-                        None,
+                        VecDeque::new(),
                     ),
                 )
             }
@@ -648,7 +655,12 @@ where
         while *self.state.0.lock().unwrap() == C2State::C2Running {
             // Poll for decoder events or pending job events.
             let mut events = [EpollEvent::empty()];
-            let _nb_fds = self.epoll_fd.wait(&mut events, EpollTimeout::NONE).unwrap();
+            // TODO: Plumb the `fetchGraphicBlock()` fence into this EpollFD instead of just using
+            // a timeout.
+            let _nb_fds = self
+                .epoll_fd
+                .wait(&mut events, EpollTimeout::try_from(Duration::from_millis(10)).unwrap())
+                .unwrap();
 
             if events == [EpollEvent::new(EpollFlags::EPOLLIN, 2)] {
                 self.awaiting_job_event.read().unwrap();
@@ -656,22 +668,27 @@ where
 
             if self.needs_bit_depth_subsampling || self.needs_linearization {
                 let has_scratch = match &mut self.decoder {
-                    C2Decoder::ImportingDecoder(_, scratch_frame) => {
-                        if scratch_frame.is_none() {
-                            let frame = (*self.alloc_cb.lock().unwrap())();
-                            let has_scratch = frame.is_some();
-                            *scratch_frame = frame;
-                            has_scratch
+                    C2Decoder::ImportingDecoder(_, scratch_queue) => {
+                        if scratch_queue.len() < SCRATCH_QUEUE_SIZE {
+                            if let Some(frame) = (*self.alloc_cb.lock().unwrap())() {
+                                scratch_queue.push_front(frame);
+                                scratch_queue.len() == SCRATCH_QUEUE_SIZE
+                            } else {
+                                false
+                            }
                         } else {
                             true
                         }
                     }
-                    C2Decoder::ConvertingDecoder(_, scratch_frame) => {
-                        if scratch_frame.is_none() {
-                            let frame = self.auxiliary_frame_pool.as_mut().unwrap().alloc();
-                            let has_scratch = frame.is_some();
-                            *scratch_frame = frame;
-                            has_scratch
+                    C2Decoder::ConvertingDecoder(_, scratch_queue) => {
+                        if scratch_queue.len() < SCRATCH_QUEUE_SIZE {
+                            if let Some(frame) = self.auxiliary_frame_pool.as_mut().unwrap().alloc()
+                            {
+                                scratch_queue.push_front(frame);
+                                scratch_queue.len() == SCRATCH_QUEUE_SIZE
+                            } else {
+                                false
+                            }
                         } else {
                             true
                         }
@@ -768,8 +785,8 @@ where
         }
 
         match &mut self.decoder {
-            C2Decoder::ImportingDecoder(_, scratch_frame) => *scratch_frame = None,
-            C2Decoder::ConvertingDecoder(_, scratch_frame) => *scratch_frame = None,
+            C2Decoder::ImportingDecoder(_, scratch_queue) => scratch_queue.clear(),
+            C2Decoder::ConvertingDecoder(_, scratch_queue) => scratch_queue.clear(),
         }
     }
 }
