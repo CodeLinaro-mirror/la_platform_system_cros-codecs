@@ -89,10 +89,10 @@ pub fn decide_output_file_name<'a>(output: &'a Path, index: i32) -> PathBuf {
 
     if output.extension().is_some() {
         let [extension] = [output.extension()].map(extract_str);
-        let new_file_name = format!("{}_{}.{}", stem, index, extension);
+        let new_file_name = format!("{stem}_{index}.{extension}");
         PathBuf::from(String::from(output.to_str().unwrap()).replace(file_name, &new_file_name))
     } else {
-        let new_file_name = format!("{}_{}", stem, index);
+        let new_file_name = format!("{stem}_{index}");
         PathBuf::from(String::from(output.to_str().unwrap()).replace(file_name, &new_file_name))
     }
 }

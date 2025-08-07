@@ -91,8 +91,7 @@ fn calculate_bitrate(
 ) -> Result<f64, EncodeTestError> {
     let metadata = fs::metadata(encoded_file_path).map_err(|e| {
         EncodeTestError::IoError(format!(
-            "Failed to get metadata for file {:?}: {}",
-            encoded_file_path, e
+            "Failed to get metadata for file {encoded_file_path:?}: {e}"
         ))
     })?;
     let file_size_bytes = metadata.len();
@@ -105,10 +104,10 @@ fn write_to_log(output: &str, log_path: Option<&Path>) {
     if let Some(path) = log_path {
         if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
             if let Err(err) = file.write_all(output.as_bytes()) {
-                log::error!("Failed to append stdout to {:?}: {}", path, err);
+                log::error!("Failed to append stdout to {path:?}: {err}");
             }
         } else {
-            log::error!("Failed to open log file {:?}", path);
+            log::error!("Failed to open log file {path:?}");
         }
     }
 }
@@ -126,7 +125,7 @@ pub fn execute(
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let output_result = command.output();
     let command_str = format!("{} {}", test_binary_path.display(), args.join(" "));
-    log::info!("Executing command: {}", command_str);
+    log::info!("Executing command: {command_str}");
 
     match output_result {
         Ok(output) => {
@@ -136,19 +135,18 @@ pub fn execute(
             let stderr_output = String::from_utf8_lossy(&output.stderr);
             write_to_log(&stderr_output, stderr_path);
             if status.success() {
-                log::info!("Command succeeded: {}", command_str);
+                log::info!("Command succeeded: {command_str}");
                 Ok(status)
             } else {
-                log::error!("Command: {} failed with error: {:?}", command_str, stderr_output);
+                log::error!("Command: {command_str} failed with error: {stderr_output:?}");
                 Err(EncodeTestError::CommandExecutionError {
                     command: command_str,
-                    stderr: format!("{}", stderr_output),
+                    stderr: format!("{stderr_output}"),
                 })
             }
         }
         Err(err) => Err(EncodeTestError::IoError(format!(
-            "Error executing command: {} with error: {:?}",
-            command_str, err
+            "Error executing command: {command_str} with error: {err:?}"
         ))),
     }
 }
@@ -160,7 +158,7 @@ pub fn cros_codecs_encode(
     decoder: Decoder,
     test_method: &str,
 ) {
-    log::info!("Started test {}.", test_method);
+    log::info!("Started test {test_method}.");
     let test_binary_path = get_ccenc_path();
     assert!(webm_file.path.exists(), "{:?} is not a valid path", webm_file.path);
 
@@ -168,21 +166,21 @@ pub fn cros_codecs_encode(
         log::error!("Failed to prepare YUV file {:?}: {:?}", webm_file.name, err);
         panic!("Failed to prepare YUV file {:?}: {:?}", webm_file.name, err);
     });
-    assert!(yuv_file_path.exists(), "{:?} is not a valid path", yuv_file_path);
+    assert!(yuv_file_path.exists(), "{yuv_file_path:?} is not a valid path");
 
     let (ccenc_args, encoded_file_path, target_bitrate) =
         get_ccenc_args(&yuv_file_path, webm_file.size, webm_file.fps, output_format)
             .unwrap_or_else(|err| {
-                log::error!("Failed to get ccenc args: {:?}", err);
-                panic!("Failed to get ccenc args: {:?}", err);
+                log::error!("Failed to get ccenc args: {err:?}");
+                panic!("Failed to get ccenc args: {err:?}");
             });
 
     let ccenc_args_str = ccenc_args.iter().map(String::as_str).collect::<Vec<_>>();
     if let Err(err) = execute(&test_binary_path, &ccenc_args_str, None, None) {
-        log::error!("Failed to encode {:?} with ccenc: {:?}", yuv_file_path, err);
-        panic!("Failed to encode {:?} with ccenc: {:?}", yuv_file_path, err);
+        log::error!("Failed to encode {yuv_file_path:?} with ccenc: {err:?}");
+        panic!("Failed to encode {yuv_file_path:?} with ccenc: {err:?}");
     }
-    assert!(encoded_file_path.exists(), "{:?} is not a valid path", encoded_file_path);
+    assert!(encoded_file_path.exists(), "{encoded_file_path:?} is not a valid path");
 
     let out_dir = get_parent_path();
     let (psnr, ssim) = compare_files(
@@ -194,19 +192,19 @@ pub fn cros_codecs_encode(
         webm_file.num_frames,
     )
     .unwrap_or_else(|err| {
-        log::error!("Failed to decode and compare results: {:?}", err);
-        panic!("Failed to decode and compare results: {:?}", err);
+        log::error!("Failed to decode and compare results: {err:?}");
+        panic!("Failed to decode and compare results: {err:?}");
     });
     log::info!("SSIM: {:?}, PSNR: {:?}", ssim * 100.0, psnr);
 
     let actual_bitrate = calculate_bitrate(&encoded_file_path, webm_file.fps, webm_file.num_frames)
         .unwrap_or_else(|err| {
-            log::error!("Failed to calculate resulting bitrate: {:?}", err);
-            panic!("Failed to calculate resulting bitrate: {:?}", err);
+            log::error!("Failed to calculate resulting bitrate: {err:?}");
+            panic!("Failed to calculate resulting bitrate: {err:?}");
         });
     let bitrate_deviation = (100.0 * actual_bitrate / (target_bitrate as f64)) - 100.0;
-    log::info!("Actual bitrate: {:?}", actual_bitrate);
-    log::info!("Bitrate Deviations: {:?}%", bitrate_deviation);
+    log::info!("Actual bitrate: {actual_bitrate:?}");
+    log::info!("Bitrate Deviations: {bitrate_deviation:?}%");
 
     // TODO(b/412365877): Counts IDR frame/keyframe in file using ffprobe.
 }

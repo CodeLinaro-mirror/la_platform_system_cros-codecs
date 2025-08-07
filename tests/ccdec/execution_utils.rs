@@ -42,27 +42,27 @@ fn execute(test_binary_path: &PathBuf, args: &[&str]) -> Result<ExitStatus, Stri
     match output {
         Ok(status) => {
             if status.success() {
-                log::info!("Command succeeded: {:?}", command);
+                log::info!("Command succeeded: {command:?}");
                 Ok(status)
             } else {
-                log::error!("Command failed: {:?} with status: {:?}", command, status);
-                Err(format!("Command failed with status: {:?}", status))
+                log::error!("Command failed: {command:?} with status: {status:?}");
+                Err(format!("Command failed with status: {status:?}"))
             }
         }
-        Err(err) => Err(format!("Error executing command: {}", err)),
+        Err(err) => Err(format!("Error executing command: {err}")),
     }
 }
 
 /// Runs cros-codecs integration test for a single file.
 pub fn cros_codecs_decode(test_file: &str, input_format: &str, test_method: &str) {
-    log::info!("Started test {}.", test_method);
+    log::info!("Started test {test_method}.");
     let test_binary_path = get_ccdec_path();
     let test_file_path = Path::new(&test_file);
-    assert!(test_file_path.exists(), "{:?} is not a valid path", test_file_path);
+    assert!(test_file_path.exists(), "{test_file_path:?} is not a valid path");
 
     let json_file = format!("{}.json", test_file_path.display());
     let json_file_path = Path::new(&json_file);
-    assert!(json_file_path.exists(), "{:?} is not a valid path", json_file_path);
+    assert!(json_file_path.exists(), "{json_file_path:?} is not a valid path");
 
     let ccdec_args = get_ccdec_args(test_file_path, json_file_path, input_format);
     let ccdec_args_str = ccdec_args.iter().map(String::as_str).collect::<Vec<_>>();
@@ -70,16 +70,15 @@ pub fn cros_codecs_decode(test_file: &str, input_format: &str, test_method: &str
     let test_file_name = test_file_path.file_name().unwrap().to_str().unwrap();
     assert!(
         execute(&test_binary_path, &ccdec_args_str).is_ok(),
-        "Cros-codecs decode test failed: {}",
-        test_file_name
+        "Cros-codecs decode test failed: {test_file_name}"
     );
-    log::info!("Cros-codecs decode test succeeded: {}", test_file_name);
+    log::info!("Cros-codecs decode test succeeded: {test_file_name}");
 }
 
 /// Run cros-codecs integration test for a group of test files by codec.
 pub fn run_ccdec_test_by_codec_group(test_files: &[&str], input_format: &str, test_method: &str) {
     for file in test_files {
-        let full_path = format!("{}{}", TEST_DATA_PREFIX, file);
+        let full_path = format!("{TEST_DATA_PREFIX}{file}");
         cros_codecs_decode(&full_path, input_format, test_method);
     }
 }

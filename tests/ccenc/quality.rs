@@ -62,30 +62,26 @@ pub fn compare_files(
     num_frames: usize,
 ) -> Result<(f64, f64), EncodeTestError> {
     log::info!(
-        "Comparing original {:?} with decoded version of {:?}",
-        yuv_file_path,
-        encoded_file_path
+        "Comparing original {yuv_file_path:?} with decoded version of {encoded_file_path:?}"
     );
 
     // Constructs path for the temporary YUV file by appending ".temp" to the
     // original filename within out_dir.
     let parent_dir = yuv_file_path.parent().ok_or_else(|| {
-        EncodeTestError::IoError(format!("Could not get parent directory of {:?}", yuv_file_path))
+        EncodeTestError::IoError(format!("Could not get parent directory of {yuv_file_path:?}"))
     })?;
     let temp_yuv_path = yuv_file_path
         .file_name()
         .map(|name| parent_dir.join(format!("{}.temp", name.to_string_lossy())))
         .ok_or_else(|| {
             EncodeTestError::IoError(format!(
-                "Could not extract filename from path: {:?}",
-                yuv_file_path
+                "Could not extract filename from path: {yuv_file_path:?}"
             ))
         })?;
 
     if let Err(e) = File::create(&temp_yuv_path) {
         return Err(EncodeTestError::IoError(format!(
-            "Failed to create temp YUV file {:?}: {}",
-            temp_yuv_path, e
+            "Failed to create temp YUV file {temp_yuv_path:?}: {e}"
         )));
     }
 
@@ -153,9 +149,8 @@ fn extract_float_values(
     file_path: &Path,
     regexes: &[(&str, &Regex)],
 ) -> Result<Vec<f64>, EncodeTestError> {
-    let content = fs::read_to_string(file_path).map_err(|e| {
-        EncodeTestError::IoError(format!("Failed to read file {:?}: {}", file_path, e))
-    })?;
+    let content = fs::read_to_string(file_path)
+        .map_err(|e| EncodeTestError::IoError(format!("Failed to read file {file_path:?}: {e}")))?;
     let mut results = Vec::with_capacity(regexes.len());
 
     for (value_name, regex) in regexes {
@@ -182,8 +177,7 @@ fn extract_float_values(
                     return Err(EncodeTestError::ParseError {
                         file: file_path.to_path_buf(),
                         details: format!(
-                            "Failed to parse '{}' as f64 for {}: {}",
-                            value_str, value_name, parse_err
+                            "Failed to parse '{value_str}' as f64 for {value_name}: {parse_err}"
                         ),
                     });
                 }
