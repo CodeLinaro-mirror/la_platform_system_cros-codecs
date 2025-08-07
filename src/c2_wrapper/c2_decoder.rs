@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Condvar;
 use std::sync::Mutex;
+use std::thread;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -299,6 +300,15 @@ where
         loop {
             if (self.needs_bit_depth_subsampling || self.needs_linearization) && !self.has_scratch()
             {
+                // Prevents a spin-lock with the allocator. If we're out of scratch frames, we
+                // won't be able to dequeue from the `ready_queue`, which means the decoder's
+                // poll_fd event will be constantly firing, which keeps the main thread awake and
+                // constantly polling for frames to use as scratch. Until we correctly plumb the
+                // allocator fence to cros-codecs, this slows down the poll to a more reasonable
+                // rate. Note that this won't slow down the decode pipeline, because the decode
+                // pipeline fills up the scratch queue before decoding more frames anyway.
+                // TODO: Remove this once we correctly plumb the allocator fence.
+                thread::sleep(Duration::from_millis(10));
                 return;
             }
 
