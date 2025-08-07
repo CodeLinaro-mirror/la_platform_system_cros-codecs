@@ -311,6 +311,9 @@ fn main() {
             output_fourcc,
             visible_resolution: Resolution { width: args.width, height: args.height },
             sync_frame_period_in_num_frames: args.sync_frame_period,
+            // TODO(b/438179431): Add profile and level args
+            profile: Default::default(),
+            level: Default::default(),
         },
     );
     #[cfg(feature = "vaapi")]
@@ -325,6 +328,9 @@ fn main() {
             low_power: args.low_power,
             visible_resolution: Resolution { width: args.width, height: args.height },
             sync_frame_period_in_num_frames: args.sync_frame_period,
+            // TODO(b/438179431): Add profile and level args
+            profile: Default::default(),
+            level: Default::default(),
         },
     );
 
