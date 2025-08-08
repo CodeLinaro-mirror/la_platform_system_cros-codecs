@@ -85,8 +85,7 @@ impl WebMFile {
         };
         if !resolved_path.exists() {
             panic!(
-                "Invalid WebM file provided: {:?} (original path: {:?})",
-                resolved_path, webm_file_path,
+                "Invalid WebM file provided: {resolved_path:?} (original path: {webm_file_path:?})",
             );
         }
         resolved_path

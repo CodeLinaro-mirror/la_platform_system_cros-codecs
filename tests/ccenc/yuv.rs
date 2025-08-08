@@ -41,8 +41,7 @@ pub fn decode_in_i420(webm_file: &WebMFile) -> Result<PathBuf, EncodeTestError> 
 
     if let Err(e) = File::create(&yuv_file_path) {
         return Err(EncodeTestError::IoError(format!(
-            "Failed to create a temporary YUV file {:?}: {:?}",
-            yuv_file_path, e
+            "Failed to create a temporary YUV file {yuv_file_path:?}: {e:?}"
         )));
     }
 

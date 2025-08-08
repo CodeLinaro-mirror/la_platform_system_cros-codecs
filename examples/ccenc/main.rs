@@ -147,7 +147,7 @@ where
                             *timestamp = u64::MAX;
                             return false;
                         } else {
-                            panic!("Error reading input file! {:?}", e);
+                            panic!("Error reading input file! {e:?}");
                         }
                     }
                 }
@@ -164,7 +164,7 @@ where
                             *timestamp = u64::MAX;
                             return false;
                         } else {
-                            panic!("Error reading input file! {:?}", e);
+                            panic!("Error reading input file! {e:?}");
                         }
                     }
                 }
@@ -183,7 +183,7 @@ where
                             *timestamp = u64::MAX;
                             return false;
                         } else {
-                            panic!("Error reading input file! {:?}", e);
+                            panic!("Error reading input file! {e:?}");
                         }
                     }
                 }
