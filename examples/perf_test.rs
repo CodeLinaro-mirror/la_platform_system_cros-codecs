@@ -95,9 +95,9 @@ fn test_nv12_to_i420_perf() {
 
     println!("NV12 to I420 Perf Test Results");
     println!("-----------------------------------");
-    println!("Frames Decoded: {}", K_NUMBER_OF_TEST_CYCLES);
-    println!("TotalDurationMs: {}", duration_us);
-    println!("FramesPerSecond: {}\n\n", fps);
+    println!("Frames Decoded: {K_NUMBER_OF_TEST_CYCLES}");
+    println!("TotalDurationMs: {duration_us}");
+    println!("FramesPerSecond: {fps}\n\n");
 
     assert_eq!(test_output, *test_expected_output);
 }
@@ -133,9 +133,9 @@ fn test_i420_to_nv12_perf() {
 
     println!("I420 to NV12 Perf Test Results");
     println!("-----------------------------------");
-    println!("Frames Decoded: {}", K_NUMBER_OF_TEST_CYCLES);
-    println!("TotalDurationMs: {}", duration_us);
-    println!("FramesPerSecond: {}\n\n", fps);
+    println!("Frames Decoded: {K_NUMBER_OF_TEST_CYCLES}");
+    println!("TotalDurationMs: {duration_us}");
+    println!("FramesPerSecond: {fps}\n\n");
 
     assert_eq!(test_output, *test_expected_output);
 }
@@ -168,9 +168,9 @@ fn test_abgr_to_nv12_perf() {
 
     println!("ABGR to NV12 Perf Test Results");
     println!("-----------------------------------");
-    println!("Frames Decoded: {}", K_NUMBER_OF_TEST_CYCLES);
-    println!("TotalDurationMs: {}", duration_us);
-    println!("FramesPerSecond: {}\n\n", fps);
+    println!("Frames Decoded: {K_NUMBER_OF_TEST_CYCLES}");
+    println!("TotalDurationMs: {duration_us}");
+    println!("FramesPerSecond: {fps}\n\n");
 
     // There's a tiny amount of error with our 8-bit fixed point conversion versus true floating
     // point conversion, so we have a tolerance in our assert.
@@ -181,10 +181,7 @@ fn test_abgr_to_nv12_perf() {
             let actual = test_output[i] as i32;
             assert!(
                 (actual - expected).abs() < 2,
-                "idx = {} actual = {} expected = {}",
-                i,
-                actual,
-                expected
+                "idx = {i} actual = {actual} expected = {expected}"
             );
         }
     }
@@ -195,10 +192,7 @@ fn test_abgr_to_nv12_perf() {
             let actual = test_output[i] as i32;
             assert!(
                 (actual - expected).abs() < 2,
-                "idx = {} actual = {} expected = {}",
-                i,
-                actual,
-                expected
+                "idx = {i} actual = {actual} expected = {expected}"
             );
         }
     }

@@ -203,7 +203,7 @@ fn main() {
 
             match args.compute_md5 {
                 None => (),
-                Some(Md5Computation::Frame) => println!("{}", frame_md5),
+                Some(Md5Computation::Frame) => println!("{frame_md5}"),
                 Some(Md5Computation::Stream) => (*md5_context.lock().unwrap()).consume(&frame_data),
             }
 

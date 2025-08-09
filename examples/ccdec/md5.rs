@@ -129,7 +129,7 @@ fn md5_digest_padded(
     C = little_to_big_endian(C);
     D = little_to_big_endian(D);
 
-    format!("{:08x}{:08x}{:08x}{:08x}", A, B, C, D)
+    format!("{A:08x}{B:08x}{C:08x}{D:08x}")
 }
 
 pub fn md5_digest(input: &[u8]) -> String {
