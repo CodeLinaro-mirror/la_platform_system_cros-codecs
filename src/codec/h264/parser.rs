@@ -536,9 +536,10 @@ impl Default for SliceType {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default)]
 #[repr(u8)]
 pub enum Profile {
+    #[default]
     Baseline = 66,
     Main = 77,
     Extended = 88,
