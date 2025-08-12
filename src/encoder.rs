@@ -14,6 +14,8 @@ pub mod stateful;
 pub mod stateless;
 
 use crate::codec::av1::synthesizer::SynthesizerError as AV1SynthesizerError;
+use crate::codec::h264::parser::Level as H264Level;
+use crate::codec::h264::parser::Profile as H264Profile;
 use crate::codec::h264::synthesizer::SynthesizerError as H264SynthesizerError;
 use crate::encoder::stateful::StatefulBackendError;
 use crate::encoder::stateless::StatelessBackendError;
@@ -42,6 +44,22 @@ impl RateControl {
             RateControl::ConstantQuality(_) => None,
         }
     }
+}
+
+#[derive(Clone, Debug, Default)]
+pub enum EncoderProfile {
+    #[default]
+    Unknown,
+    H264(H264Profile),
+    // TODO(b/438156412): Support more codecs.
+}
+
+#[derive(Clone, Debug, Default)]
+pub enum EncoderLevel {
+    #[default]
+    Unknown,
+    H264(H264Level),
+    // TODO(b/438156412): Support more codecs.
 }
 
 #[derive(Clone)]

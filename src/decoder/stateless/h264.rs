@@ -54,6 +54,7 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
+use crate::Rect;
 use crate::Resolution;
 
 pub fn get_raster_from_zigzag_8x8(src: [u8; 64], dst: &mut [u8; 64]) {
@@ -137,8 +138,10 @@ pub trait StatelessH264DecoderBackend:
 /// Keeps track of the last values seen for negotiation purposes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct NegotiationInfo {
-    /// The current coded resolution
+    /// The current coded resolution.
     coded_resolution: Resolution,
+    /// The current visible rectangle.
+    visible_rect: Rect,
     /// Same meaning as the specification.
     profile_idc: u8,
     /// Same meaning as the specification.
@@ -155,8 +158,17 @@ struct NegotiationInfo {
 
 impl From<&Sps> for NegotiationInfo {
     fn from(sps: &Sps) -> Self {
+        let crop_rect = sps.visible_rectangle();
         NegotiationInfo {
             coded_resolution: Resolution::from((sps.width(), sps.height())),
+            // TODO: We should just merge the H264 Rect struct with the one defined in the top
+            // level of the module.
+            visible_rect: Rect {
+                x: crop_rect.min.x,
+                y: crop_rect.min.y,
+                width: crop_rect.max.x - crop_rect.min.x,
+                height: crop_rect.max.y - crop_rect.min.y,
+            },
             profile_idc: sps.profile_idc,
             bit_depth_luma_minus8: sps.bit_depth_luma_minus8,
             bit_depth_chroma_minus8: sps.bit_depth_chroma_minus8,

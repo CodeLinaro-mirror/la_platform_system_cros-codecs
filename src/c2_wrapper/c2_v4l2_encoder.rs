@@ -10,6 +10,8 @@ use crate::c2_wrapper::c2_encoder::C2EncoderBackend;
 use crate::encoder::stateful::h264::v4l2::V4L2StatefulH264Encoder;
 use crate::encoder::stateful::vp8::v4l2::V4L2StatefulVP8Encoder;
 use crate::encoder::stateful::vp9::v4l2::V4L2StatefulVP9Encoder;
+use crate::encoder::EncoderLevel;
+use crate::encoder::EncoderProfile;
 use crate::encoder::PredictionStructure;
 use crate::encoder::VideoEncoder;
 use crate::video_frame::V4l2VideoFrame;
@@ -37,12 +39,16 @@ pub struct C2V4L2EncoderOptions {
     /// Refer to [`CodedBitstreamBuffer::is_sync_frame`] for details on what a "sync frame" is. This
     /// value must be greater than 0.
     pub sync_frame_period_in_num_frames: u16,
+    pub profile: EncoderProfile,
+    pub level: EncoderLevel,
 }
 
 pub struct C2V4L2Encoder {
     visible_resolution: Resolution,
     sync_frame_period_in_num_frames: u16,
     device: Arc<Device>,
+    profile: EncoderProfile,
+    level: EncoderLevel,
 }
 
 impl C2EncoderBackend for C2V4L2Encoder {
@@ -61,6 +67,8 @@ impl C2EncoderBackend for C2V4L2Encoder {
             visible_resolution: options.visible_resolution,
             sync_frame_period_in_num_frames: options.sync_frame_period_in_num_frames,
             device: Arc::new(device),
+            profile: options.profile,
+            level: options.level,
         })
     }
 
@@ -78,6 +86,14 @@ impl C2EncoderBackend for C2V4L2Encoder {
                         resolution: self.visible_resolution.clone(),
                         pred_structure: PredictionStructure::LowDelay {
                             limit: self.sync_frame_period_in_num_frames,
+                        },
+                        profile: match self.profile {
+                            EncoderProfile::H264(profile) => profile,
+                            _ => Default::default(),
+                        },
+                        level: match self.level {
+                            EncoderLevel::H264(level) => level,
+                            _ => Default::default(),
                         },
                         ..Default::default()
                     },
