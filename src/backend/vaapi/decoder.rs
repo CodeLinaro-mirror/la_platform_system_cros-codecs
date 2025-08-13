@@ -14,6 +14,7 @@ use libva::{
     SurfaceMemoryDescriptor, VaError,
 };
 
+use crate::decoder::stateless::StatelessBackendError;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessCodec;
 use crate::decoder::stateless::StatelessDecoderBackend;
@@ -99,6 +100,7 @@ enum PictureState<M: SurfaceMemoryDescriptor> {
     Ready(Picture<PictureSync, Surface<M>>),
     Pending(Picture<PictureEnd, Surface<M>>),
     ShowExisting(Picture<PictureNew, Surface<M>>),
+    FilmGrain(Rc<Surface<M>>, u64),
     // Only set in sync when we take ownership of the VA picture.
     Invalid,
 }
@@ -117,6 +119,10 @@ impl<M: SurfaceMemoryDescriptor> PictureState<M> {
                 Ok(picture) => (PictureState::Ready(picture), Ok(())),
                 Err((e, picture)) => (PictureState::Pending(picture), Err(e)),
             },
+            PictureState::FilmGrain(surface, timestamp) => {
+                let res = surface.sync();
+                (PictureState::FilmGrain(surface, timestamp), res)
+            }
 
             PictureState::Invalid => unreachable!(),
         };
@@ -129,6 +135,7 @@ impl<M: SurfaceMemoryDescriptor> PictureState<M> {
             PictureState::Ready(picture) => picture.surface(),
             PictureState::Pending(picture) => picture.surface(),
             PictureState::ShowExisting(picture) => picture.surface(),
+            PictureState::FilmGrain(surface, _) => surface,
             PictureState::Invalid => unreachable!(),
         }
     }
@@ -138,6 +145,7 @@ impl<M: SurfaceMemoryDescriptor> PictureState<M> {
             PictureState::Ready(picture) => picture.timestamp(),
             PictureState::Pending(picture) => picture.timestamp(),
             PictureState::ShowExisting(picture) => picture.timestamp(),
+            PictureState::FilmGrain(_, timestamp) => *timestamp,
             PictureState::Invalid => unreachable!(),
         }
     }
@@ -149,6 +157,9 @@ impl<M: SurfaceMemoryDescriptor> PictureState<M> {
                 .surface()
                 .query_status()
                 .map(|s| s == libva::VASurfaceStatus::VASurfaceReady),
+            PictureState::FilmGrain(surface, _) => {
+                surface.query_status().map(|s| s == libva::VASurfaceStatus::VASurfaceReady)
+            }
             PictureState::Invalid => unreachable!(),
         }
     }
@@ -160,7 +171,7 @@ impl<M: SurfaceMemoryDescriptor> PictureState<M> {
             }
             PictureState::Ready(picture) => Picture::new_from_same_surface(timestamp, picture),
             PictureState::Pending(picture) => Picture::new_from_same_surface(timestamp, picture),
-            PictureState::Invalid => unreachable!(),
+            PictureState::FilmGrain(_, _) | PictureState::Invalid => unreachable!(),
         }
     }
 }
@@ -206,7 +217,11 @@ impl<V: VideoFrame> VaapiDecodedHandle<V> {
     pub(crate) fn new_handle_from_same_surface(&self, timestamp: u64) -> anyhow::Result<Self> {
         Ok(Self {
             backing_frame: self.backing_frame.clone(),
-            state: PictureState::ShowExisting(self.state.new_from_same_surface(timestamp)),
+            state: if let PictureState::FilmGrain(surface, _) = &self.state {
+                PictureState::FilmGrain(surface.clone(), timestamp)
+            } else {
+                PictureState::ShowExisting(self.state.new_from_same_surface(timestamp))
+            },
             display_rect: self.display_rect.clone(),
         })
     }
@@ -333,6 +348,29 @@ impl<V: VideoFrame> VaapiBackend<V> {
             picture,
             self.stream_info.display_rect.clone(),
         )?)))
+    }
+
+    pub(crate) fn process_film_grain_picture<Codec: StatelessCodec>(
+        &self,
+        picture: VaapiPicture<V>,
+    ) -> StatelessBackendResult<<Self as StatelessDecoderBackend>::Handle>
+    where
+        Self: StatelessDecoderBackendPicture<Codec>,
+        for<'a> &'a Codec::FormatInfo: VaStreamInfo,
+    {
+        let timestamp = picture.picture.timestamp();
+        Ok(Rc::new(RefCell::new(VaapiDecodedHandle {
+            backing_frame: picture.backing_frame.clone(),
+            state: PictureState::FilmGrain(
+                Rc::new(picture.picture.take_surface().map_err(|_| {
+                    StatelessBackendError::Other(anyhow!(
+                        "Attempted to process film grain frame twice!"
+                    ))
+                })?),
+                timestamp,
+            ),
+            display_rect: self.stream_info.display_rect.clone(),
+        })))
     }
 }
 

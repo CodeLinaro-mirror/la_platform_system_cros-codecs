@@ -154,6 +154,8 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V
         stream_info: &StreamInfo,
         hdr: &FrameHeaderObu,
         reference_frames: &[Option<Self::Handle>; NUM_REF_FRAMES],
+        // TODO(b/438506911): I don't think this is right.
+        _film_grain_frame: &Option<Self::Picture>,
     ) -> StatelessBackendResult<()> {
         let mut picture = picture.borrow_mut();
         let mut reference_pictures = Vec::<Rc<RefCell<V4l2Picture<V>>>>::new();
@@ -239,6 +241,18 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V
         request.submit()?;
         Ok(V4l2StatelessDecoderHandle {
             picture: picture.clone(),
+            stream_info: self.stream_info.clone(),
+            override_timestamp: None,
+        })
+    }
+
+    fn submit_film_grain_picture(
+        &self,
+        film_grain_picture: Self::Picture,
+    ) -> StatelessBackendResult<Self::Handle> {
+        // TODO(b/438506911): I don't think this is right.
+        Ok(V4l2StatelessDecoderHandle {
+            picture: film_grain_picture.clone(),
             stream_info: self.stream_info.clone(),
             override_timestamp: None,
         })
