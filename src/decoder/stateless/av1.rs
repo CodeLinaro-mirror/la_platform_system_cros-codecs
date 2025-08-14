@@ -72,6 +72,7 @@ pub trait StatelessAV1DecoderBackend:
         stream_info: &StreamInfo,
         hdr: &FrameHeaderObu,
         reference_frames: &[Option<Self::Handle>; NUM_REF_FRAMES],
+        film_grain_frame: &Option<Self::Picture>,
     ) -> StatelessBackendResult<()>;
 
     /// Called to dispatch a decode operation to the backend.
@@ -86,6 +87,13 @@ pub trait StatelessAV1DecoderBackend:
     /// operations for `picture`. At this point, `decode_tile` has been called
     /// for all tiles.
     fn submit_picture(&mut self, picture: Self::Picture) -> StatelessBackendResult<Self::Handle>;
+
+    /// Similar to `submit_picture()`, but called specifically on the `picture` being used as the
+    /// destination for film grain post-processing.
+    fn submit_film_grain_picture(
+        &self,
+        film_grain_picture: Self::Picture,
+    ) -> StatelessBackendResult<Self::Handle>;
 }
 
 /// State of the picture being currently decoded.
@@ -99,6 +107,8 @@ enum CurrentPicState<H: DecodedHandle, P> {
         header: FrameHeaderObu,
         /// Backend-specific data for that picture.
         backend_picture: P,
+        /// Actual output frame when we need to perform a film grain effect.
+        film_grain_frame: Option<P>,
     },
 
     /// A frame that has 'show_existing_frame' set.
@@ -107,6 +117,8 @@ enum CurrentPicState<H: DecodedHandle, P> {
         header: FrameHeaderObu,
         /// The handle of the reference frame that this frame points to.
         handle: H,
+        /// Actual output frame when we need to perform a film grain effect.
+        film_grain_frame: Option<H>,
     },
 }
 
@@ -116,6 +128,8 @@ pub struct AV1DecoderState<H: DecodedHandle, P> {
 
     /// The reference frames in use.
     reference_frames: [Option<H>; NUM_REF_FRAMES],
+
+    film_grain_frames: [Option<H>; NUM_REF_FRAMES],
 
     /// Keeps track of the last values seen for negotiation purposes.
     stream_info: Option<StreamInfo>,
@@ -141,6 +155,7 @@ where
         Self {
             parser: Default::default(),
             reference_frames: Default::default(),
+            film_grain_frames: Default::default(),
             stream_info: Default::default(),
             current_pic: Default::default(),
             frame_count: Default::default(),
@@ -182,12 +197,25 @@ where
             let ref_frame = self.codec.reference_frames
                 [frame_header.frame_to_show_map_idx as usize]
                 .as_ref()
-                .ok_or(anyhow!("Broken stream: no reference picture to display"))?;
+                .ok_or(anyhow!("Broken stream: no reference picture for show_existing_frame"))?;
+            let film_grain_frame =
+                self.codec.film_grain_frames[frame_header.frame_to_show_map_idx as usize].as_ref();
             self.codec.current_pic = Some(CurrentPicState::ShowExistingFrame {
                 header: frame_header,
                 handle: self.backend.new_handle_from_existing_handle(ref_frame, timestamp)?,
+                film_grain_frame: if let Some(frame) = film_grain_frame {
+                    Some(self.backend.new_handle_from_existing_handle(frame, timestamp)?)
+                } else {
+                    None
+                },
             });
         } else if let Some(stream_info) = &self.codec.stream_info {
+            let film_grain_frame = if frame_header.film_grain_params.apply_grain {
+                Some(self.backend.new_picture(&frame_header, timestamp, alloc_cb)?)
+            } else {
+                None
+            };
+
             let mut backend_picture =
                 self.backend.new_picture(&frame_header, timestamp, alloc_cb)?;
 
@@ -196,11 +224,13 @@ where
                 stream_info,
                 &frame_header,
                 &self.codec.reference_frames,
+                &film_grain_frame,
             )?;
 
             self.codec.current_pic = Some(CurrentPicState::RegularFrame {
                 header: frame_header.clone(),
                 backend_picture,
+                film_grain_frame,
             });
         } else {
             log::warn!("invalid stream: frame header received while no valid sequence ongoing");
@@ -245,16 +275,23 @@ where
 
         let picture = self.codec.current_pic.take();
 
-        let (handle, header) = match picture {
-            Some(CurrentPicState::RegularFrame { header, backend_picture }) => {
+        let (handle, header, film_grain_frame) = match picture {
+            Some(CurrentPicState::RegularFrame { header, backend_picture, film_grain_frame }) => {
                 let handle = self.backend.submit_picture(backend_picture)?;
+                let film_grain_frame = if let Some(film_grain_frame) = film_grain_frame {
+                    Some(self.backend.submit_film_grain_picture(film_grain_frame)?)
+                } else {
+                    None
+                };
 
                 if self.blocking_mode == BlockingMode::Blocking {
                     handle.sync()?;
                 }
-                (handle, header)
+                (handle, header, film_grain_frame)
             }
-            Some(CurrentPicState::ShowExistingFrame { header, handle }) => (handle, header),
+            Some(CurrentPicState::ShowExistingFrame { header, handle, film_grain_frame }) => {
+                (handle, header, film_grain_frame)
+            }
             None => return Err(anyhow!("Broken stream: no picture to submit")),
         };
 
@@ -277,6 +314,9 @@ where
                         self.codec.frame_count
                     );
                     self.codec.reference_frames[i] = Some(handle.clone());
+                    if header.showable_frame {
+                        self.codec.film_grain_frames[i] = film_grain_frame.clone();
+                    }
                 }
 
                 refresh_frame_flags >>= 1;
@@ -286,10 +326,10 @@ where
         let show_existing_frame = header.show_existing_frame;
         if header.show_frame || show_existing_frame {
             match self.codec.highest_spatial_layer {
-                None => self.ready_queue.push(handle.into()),
+                None => self.ready_queue.push(film_grain_frame.unwrap_or(handle).into()),
                 Some(highest_spatial_layer) => {
                     if header.obu_header.spatial_id >= highest_spatial_layer {
-                        self.ready_queue.push(handle.into());
+                        self.ready_queue.push(film_grain_frame.unwrap_or(handle).into());
                     } else {
                         log::debug!(
                             "Dropping frame with spatial_id {}",
@@ -516,6 +556,7 @@ where
     fn flush(&mut self) -> Result<(), super::DecodeError> {
         // Note: all the submitted frames are already in the ready queue.
         self.codec.reference_frames = Default::default();
+        self.codec.film_grain_frames = Default::default();
         self.decoding_state = DecodingState::Reset;
 
         Ok(())

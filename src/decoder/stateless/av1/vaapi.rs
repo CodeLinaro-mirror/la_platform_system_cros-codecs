@@ -13,6 +13,7 @@ use crate::backend::vaapi::decoder::va_surface_id;
 use crate::backend::vaapi::decoder::DecodedHandle as VADecodedHandle;
 use crate::backend::vaapi::decoder::VaStreamInfo;
 use crate::backend::vaapi::decoder::VaapiBackend;
+use crate::backend::vaapi::decoder::VaapiDecodedHandle;
 use crate::backend::vaapi::decoder::VaapiPicture;
 use crate::codec::av1::parser::BitDepth;
 use crate::codec::av1::parser::FrameHeaderObu;
@@ -134,11 +135,6 @@ impl VaStreamInfo for &StreamInfo {
 impl From<&FrameHeaderObu> for libva::AV1FilmGrain {
     fn from(hdr: &FrameHeaderObu) -> Self {
         let fg = &hdr.film_grain_params;
-
-        if fg.apply_grain {
-            log::warn!("Film grain is not officially supported yet.")
-        }
-
         let film_grain_fields = libva::AV1FilmGrainFields::new(
             u32::from(fg.apply_grain),
             u32::from(fg.chroma_scaling_from_luma),
@@ -268,6 +264,7 @@ fn build_pic_param<V: VideoFrame>(
     stream_info: &StreamInfo,
     current_frame: libva::VASurfaceID,
     reference_frames: &[Option<VADecodedHandle<V>>; NUM_REF_FRAMES],
+    film_grain_frame: libva::VASurfaceID,
 ) -> anyhow::Result<libva::BufferType> {
     let seq = stream_info.seq_header.clone();
 
@@ -443,8 +440,8 @@ fn build_pic_param<V: VideoFrame>(
             .context("Invalid matrix_coefficients")?,
         &seq_info_fields,
         current_frame,
-        libva::VA_INVALID_SURFACE, /* film grain is unsupported for now */
-        vec![],                    /* anchor_frames_list */
+        film_grain_frame,
+        vec![], /* anchor_frames_list */
         u16::try_from(hdr.upscaled_width - 1).context("Invalid frame width")?,
         u16::try_from(hdr.frame_height - 1).context("Invalid frame height")?,
         0, /* output_frame_width_in_tiles_minus_1 */
@@ -552,9 +549,16 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for VaapiBackend<V> {
         stream_info: &StreamInfo,
         hdr: &FrameHeaderObu,
         reference_frames: &[Option<Self::Handle>; NUM_REF_FRAMES],
+        film_grain_frame: &Option<Self::Picture>,
     ) -> StatelessBackendResult<()> {
-        let pic_param = build_pic_param(hdr, stream_info, picture.surface().id(), reference_frames)
-            .context("Failed to build picture parameter")?;
+        let pic_param = build_pic_param(
+            hdr,
+            stream_info,
+            picture.surface().id(),
+            reference_frames,
+            film_grain_frame.as_ref().map_or(libva::VA_INVALID_SURFACE, |x| x.surface().id()),
+        )
+        .context("Failed to build picture parameter")?;
         let pic_param = self
             .context
             .create_buffer(pic_param)
@@ -590,6 +594,13 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for VaapiBackend<V> {
 
     fn submit_picture(&mut self, picture: Self::Picture) -> StatelessBackendResult<Self::Handle> {
         self.process_picture::<Av1>(picture)
+    }
+
+    fn submit_film_grain_picture(
+        &self,
+        film_grain_picture: Self::Picture,
+    ) -> StatelessBackendResult<Self::Handle> {
+        self.process_film_grain_picture::<Av1>(film_grain_picture)
     }
 }
 
