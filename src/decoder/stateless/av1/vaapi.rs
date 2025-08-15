@@ -434,7 +434,11 @@ fn build_pic_param<V: VideoFrame>(
 
     let pic_param = libva::PictureParameterBufferAV1::new(
         u8::try_from(seq.seq_profile as u32).context("Invalid profile")?,
-        u8::try_from(seq.order_hint_bits_minus_1).context("Invalid order hint bits")?,
+        u8::try_from(match seq.order_hint_bits_minus_1 {
+            -1 => 0,
+            x => x,
+        })
+        .context("Invalid order hint bits")?,
         bit_depth_idx,
         u8::try_from(seq.color_config.matrix_coefficients as u32)
             .context("Invalid matrix_coefficients")?,
