@@ -317,23 +317,6 @@ impl<'a> Drop for DmaMapping<'a> {
                 let _ = handle_eintr(&mut || dma_buf_ioctl_sync(fd.as_raw_fd(), &sync_struct));
             }
 
-            // For some reason, DMA_BUF_IOCTL_SYNC is insufficient on Intel machines, and we have
-            // to manually flush the cache lines. This is probably a violation of the DMA API spec?
-            #[cfg(target_arch = "x86_64")]
-            {
-                // Note that fence() only guarantees that the compiler won't reorder memory
-                // operations, and we need to call _mm_mfence() to guarantee the CPU won't do it.
-                _mm_mfence();
-
-                for (addr, len) in zip(self.plane_addrs.iter(), self.lens.iter()) {
-                    for offset in (0..*len).step_by(64) {
-                        _mm_clflush((addr.as_ptr()).offset(offset as isize));
-                    }
-                }
-
-                _mm_mfence();
-            }
-
             fence(Ordering::SeqCst);
 
             zip(self.mmapped_addrs.iter(), self.mmap_lens.iter())

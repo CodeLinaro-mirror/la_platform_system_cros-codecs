@@ -31,6 +31,8 @@ rust_defaults {
         "libnix",
         "libzerocopy",
         "librand",
+        "libvulkano",
+        "libenv_logger",
     ],
     aliases: ["cros_libva:libva"],
     apex_available: [
@@ -85,7 +87,30 @@ rust_library {
 rust_test_host {
     name: "libcros_codecs_test",
     defaults: ["libcros_codecs_defaults"],
-    rustlibs: ["libenv_logger"],
+}
+
+// cros-codecs device tests.
+// TODO(b/438731084): Enable other features for tests once available.
+rust_test {
+    name: "libcros_codecs_device_test",
+    defaults: ["libcros_codecs_defaults"],
+    enabled: false,
+    arch: {
+        x86_64: {
+            enabled: true,
+            features: [
+                "android",
+                "vulkan",
+            ],
+        },
+        arm64: {
+            enabled: true,
+            features: [
+                "android",
+                "vulkan",
+            ],
+        },
+    },
 }
 
 rust_defaults {

@@ -41,6 +41,8 @@ pub mod image_processing;
 pub mod utils;
 #[cfg(feature = "backend")]
 pub mod video_frame;
+#[cfg(feature = "vulkan")]
+pub mod vulkan;
 
 use std::str::FromStr;
 
