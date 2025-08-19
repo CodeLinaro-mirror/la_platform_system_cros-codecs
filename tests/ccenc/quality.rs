@@ -92,6 +92,8 @@ pub fn compare_files(
                 encoded_file_path.display().to_string(),
                 "--output".to_string(),
                 temp_yuv_path.display().to_string(),
+                "--chroma_format".to_string(),
+                "YUV_420P".to_string(),
                 // avcdec expects each argument and its value to be separate.
                 "--save_output".to_string(),
                 "1".to_string(),
