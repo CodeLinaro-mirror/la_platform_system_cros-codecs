@@ -191,7 +191,9 @@ impl<V: VideoFrame> VaapiDecodedHandle<V> {
     /// Creates a new pending handle on `surface_id`.
     fn new(picture: VaapiPicture<V>, display_rect: Rect) -> anyhow::Result<Self> {
         let backing_frame = picture.backing_frame;
-        let picture = picture.picture.begin()?.render()?.end()?;
+        let picture = picture.picture.begin().context("picture.begin()")?;
+        let picture = picture.render().context("picture.render()")?;
+        let picture = picture.end().context("picture.end()")?;
         Ok(Self {
             backing_frame: backing_frame,
             state: PictureState::Pending(picture),
