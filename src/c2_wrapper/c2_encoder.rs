@@ -395,10 +395,7 @@ where
                     let frame_fourcc = job.input.as_ref().unwrap().fourcc();
                     let frame_y_stride = job.input.as_ref().unwrap().get_plane_pitch()[0];
                     let frame_y_size = job.input.as_ref().unwrap().get_plane_size()[0];
-                    let can_import_frame = frame_y_stride == self.coded_resolution.width as usize
-                        && frame_y_size >= self.coded_resolution.get_area()
-                        && DecodedFormat::from(frame_fourcc) == REAL_INPUT_FORMAT;
-                    let frame = if can_import_frame {
+                    let frame = if DecodedFormat::from(frame_fourcc) == REAL_INPUT_FORMAT {
                         job.input.take().unwrap()
                     } else {
                         let mut tmp = match (*self.alloc_cb.lock().unwrap())() {
