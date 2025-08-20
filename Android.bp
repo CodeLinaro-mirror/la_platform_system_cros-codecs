@@ -11,6 +11,33 @@ license {
     license_text: ["LICENSE"],
 }
 
+soong_config_bool_variable {
+    name: "intel_protected_content",
+}
+
+soong_config_module_type {
+    name: "rust_defaults_cros_codecs_protected_content",
+    module_type: "rust_defaults",
+    config_namespace: "cros_codecs_config",
+    bool_variables: [
+        "intel_protected_content",
+    ],
+    properties: [
+        "features",
+        "header_libs",
+        "cflags",
+    ],
+}
+
+rust_defaults_cros_codecs_protected_content {
+    name: "cros_codecs_protected_content_defaults",
+    soong_config_variables: {
+        intel_protected_content: {
+            features: ["intel-protected-content"],
+        },
+    },
+}
+
 rust_defaults {
     name: "libcros_codecs_defaults",
     crate_name: "cros_codecs",
@@ -48,7 +75,10 @@ rust_defaults {
 
 rust_library {
     name: "libcros_codecs",
-    defaults: ["libcros_codecs_defaults"],
+    defaults: [
+        "libcros_codecs_defaults",
+        "cros_codecs_protected_content_defaults",
+    ],
     enabled: false,
     rustlibs: ["libstatic_assertions"],
     arch: {
@@ -58,6 +88,7 @@ rust_library {
                 "vaapi",
                 "backend",
             ],
+
             rustlibs: ["libcros_libva"],
         },
         arm64: {
