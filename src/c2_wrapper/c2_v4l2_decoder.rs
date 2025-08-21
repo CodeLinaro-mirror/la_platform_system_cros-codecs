@@ -30,6 +30,7 @@ use crate::Fourcc;
 pub struct C2V4L2DecoderOptions {
     // TODO: This is currently unused, but we should plumb it to V4L2Device initialization.
     pub video_device_path: Option<PathBuf>,
+    pub secure: bool,
 }
 
 pub struct C2V4L2Decoder {}
