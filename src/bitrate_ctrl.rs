@@ -38,7 +38,7 @@ pub struct BitrateController {
 // TODO: Tweak these numbers
 const HISTORY_SIZE: usize = 5;
 const HIDDEN_LAYER_SIZE: usize = 5;
-const LEARNING_RATE: f64 = 0.01;
+const LEARNING_RATE: f64 = 0.05; // TODO: Consider implementing a learning rate scheduler
 const FRAME_CAPACITY: u64 = 60;
 const MIN_FRAME_BITS_PER_PIXEL: f64 = 0.01;
 const KEYFRAME_FACTOR: f64 = 10.0;
