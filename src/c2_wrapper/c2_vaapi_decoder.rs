@@ -26,6 +26,7 @@ use libva::VA_RT_FORMAT_YUV420;
 #[derive(Clone, Debug)]
 pub struct C2VaapiDecoderOptions {
     pub libva_device_path: Option<PathBuf>,
+    pub secure: bool,
 }
 
 pub struct C2VaapiDecoder {

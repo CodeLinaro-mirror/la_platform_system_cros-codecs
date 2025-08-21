@@ -234,7 +234,7 @@ fn main() {
         on_new_frame,
         framepool_hint_cb,
         alloc_cb,
-        C2VaapiDecoderOptions { libva_device_path: args.libva_device },
+        C2VaapiDecoderOptions { libva_device_path: args.libva_device, secure: false },
     );
     #[cfg(feature = "v4l2")]
     let mut decoder: C2Wrapper<_, C2DecoderWorker<_, C2V4L2Decoder>> = C2Wrapper::new(
@@ -244,7 +244,7 @@ fn main() {
         on_new_frame,
         framepool_hint_cb,
         alloc_cb,
-        C2V4L2DecoderOptions { video_device_path: None },
+        C2V4L2DecoderOptions { video_device_path: None, secure: false },
     );
     let _ = decoder.start();
 
