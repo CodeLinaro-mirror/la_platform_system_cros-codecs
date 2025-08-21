@@ -235,6 +235,13 @@ impl<Picture, Reference>
             .slice_type(SliceType::P)
             .first_mb_in_slice(0)
             .pic_order_cnt_lsb(dpb_meta.poc)
+            .slice_qp_delta(
+                if let RateControl::ConstantQuality(curr_qp) = self.tunings.rate_control {
+                    curr_qp as i8 - (pps.pic_init_qp_minus26 + 26)
+                } else {
+                    0
+                },
+            )
             .build();
 
         let mut headers = Vec::new();
@@ -279,8 +286,13 @@ impl<Picture, Reference>
         Ok(())
     }
 
-    fn apply_tunings(&mut self, _tunings: &Tunings) -> EncodeResult<()> {
-        self.new_sequence();
+    fn apply_tunings(&mut self, tunings: &Tunings) -> EncodeResult<()> {
+        if tunings.framerate != self.tunings.framerate
+            || tunings.min_quality != self.tunings.min_quality
+            || tunings.max_quality != self.tunings.max_quality
+        {
+            self.new_sequence();
+        }
         Ok(())
     }
 }

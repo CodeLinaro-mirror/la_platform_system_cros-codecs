@@ -424,6 +424,11 @@ impl SliceHeaderBuilder {
         self
     }
 
+    pub fn slice_qp_delta(mut self, qp_delta: i8) -> Self {
+        self.0.slice_qp_delta = qp_delta;
+        self
+    }
+
     pub fn first_mb_in_slice(mut self, value: u32) -> Self {
         self.0.first_mb_in_slice = value;
         self
