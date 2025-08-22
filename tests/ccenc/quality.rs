@@ -50,9 +50,8 @@ impl Decoder {
 
 /// compare_files decodes encoded_file_path using software decoder
 /// and compares it with yuv_file_path using tiny_ssim.
-/// PSNR and SSIM values are returned on success (VMAF is under progress).
+/// PSNR and SSIM values are returned on success.
 /// Caveats: This creates log files in out_dir. Calling twice overwrites the files.
-/// TODO(b/411204913): Setup vmaf for encoding tests.
 pub fn compare_files(
     yuv_file_path: &Path,
     encoded_file_path: &Path,
