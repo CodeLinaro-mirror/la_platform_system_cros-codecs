@@ -206,5 +206,5 @@ pub fn cros_codecs_encode(
     log::info!("Actual bitrate: {actual_bitrate:?}");
     log::info!("Bitrate Deviations: {bitrate_deviation:?}%");
 
-    // TODO(b/412365877): Counts IDR frame/keyframe in file using ffprobe.
+    // TODO(b/428203956): Counts IDR frame/keyframe in file with cros-codecs parser.
 }
