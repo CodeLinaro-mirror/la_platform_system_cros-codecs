@@ -190,6 +190,17 @@ rust_test {
     data_bins: ["ccdec"],
 }
 
+rust_test {
+    name: "image_processor_test",
+    srcs: ["tests/image_processor_test.rs"],
+    defaults: ["libcros_codecs_tests_defaults"],
+    rustlibs: ["libcros_codecs_test_common"],
+    test_suites: [
+        "general-tests",
+    ],
+    test_config: "tests/configs/image_processor_test.xml",
+}
+
 rust_binary {
     name: "ccdec",
     srcs: ["examples/ccdec/main.rs"],
@@ -226,15 +237,6 @@ rust_binary {
     // only if any of shared dependencies (e.g., libcros_libva) are also vendor-installed
     vendor: true,
     prefer_rlib: true,
-}
-
-rust_binary {
-    name: "image_processor_perf_test",
-    srcs: ["examples/perf_test.rs"],
-    defaults: ["libcros_codecs_tests_defaults"],
-    // Install target to /vendor/bin (via `adb sync`). Needed for runtime linking
-    // only if any of shared dependencies (e.g., libcros_libva) are also vendor-installed
-    vendor: true,
 }
 
 // TODO(b/416047856): Configure test execution according to Hardware and Software Dep.
