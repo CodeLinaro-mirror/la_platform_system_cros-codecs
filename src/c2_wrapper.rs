@@ -22,6 +22,8 @@ use crate::decoder::StreamInfo;
 use crate::video_frame::VideoFrame;
 use crate::Fourcc;
 
+use crate::CryptoInfo;
+
 pub mod c2_decoder;
 pub mod c2_encoder;
 #[cfg(feature = "v4l2")]
@@ -52,6 +54,11 @@ pub struct C2DecodeJob<V: VideoFrame> {
     // Compressed input data
     // TODO: Use VideoFrame for input too
     pub input: Vec<u8>,
+    // Encryption information needed to decrypt a secure stream.
+    pub crypto_info: Option<CryptoInfo>,
+    // Key handle data that is optionally needed to perform decryption. The data content is
+    // platform dependent.
+    pub key_handle: Vec<u8>,
     // Decompressed output frame. Note that this needs to be reference counted because we may still
     // use this frame as a reference frame even while we're displaying it.
     pub output: Option<Arc<V>>,
@@ -86,6 +93,8 @@ impl<V: VideoFrame> Default for C2DecodeJob<V> {
     fn default() -> Self {
         Self {
             input: vec![],
+            crypto_info: None,
+            key_handle: vec![],
             output: None,
             timestamp: 0,
             contains_visible_frame: false,

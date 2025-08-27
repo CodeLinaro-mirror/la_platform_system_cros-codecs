@@ -668,6 +668,71 @@ impl From<u32> for MatrixCoefficients {
     }
 }
 
+/// The encryption mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum EncryptionScheme {
+    /// Unencrypted.
+    #[default]
+    Unencrypted = 0,
+    /// Advanced Encryption Standard (AES) with Cipher Block Chaining (CBC) mode.
+    AesCbc = 1,
+    /// Advanced Encryption Standard (AES) with Counter (CTR) mode.
+    AesCtr = 2,
+}
+
+impl From<u32> for EncryptionScheme {
+    fn from(value: u32) -> Self {
+        match value {
+            0 => EncryptionScheme::Unencrypted,
+            1 => EncryptionScheme::AesCbc,
+            2 => EncryptionScheme::AesCtr,
+            _ => EncryptionScheme::Unencrypted,
+        }
+    }
+}
+
+/// The pattern used for pattern encryption.
+#[derive(Debug, Default, Copy, Clone, PartialEq)]
+pub struct EncryptionPattern {
+    /// Count of the encrypted blocks.
+    pub encrypt_blocks: u32,
+    /// Count of the unencrypted blocks.
+    pub skip_blocks: u32,
+}
+
+/// Encryption layout of a subsample (for subsample encryption).
+///
+/// The Common Encryption spec provides for subsample encryption, where portions of a sample are
+/// sent in cleartext. An `EncryptionSubsample` specifies the number of clear and encrypted bytes
+/// in each subsample. For decryption, all of the encrypted bytes in a sample should be considered a
+/// single logical stream, regardless of how they are divided into subsamples, and the clear bytes
+/// should not be considered as part of decryption. This is logically equivalent to concatenating
+/// all `encrypted_bytes` portions of subsamples, decrypting that result, and then copying each byte
+/// from the decrypted block over the position of the corresponding encrypted byte.
+#[derive(Debug, Default, Copy, Clone, PartialEq)]
+pub struct EncryptionSubsample {
+    /// Count of clear bytes.
+    pub clear_bytes: u32,
+    /// Count of encrypted bytes.
+    pub encrypted_bytes: u32,
+}
+
+/// Encryption information needed to decrypt a secure stream.
+#[derive(Debug)]
+pub struct CryptoInfo {
+    /// Initialization vector.
+    pub iv: [u8; 16],
+    /// Key ID.
+    pub key_id: [u8; 16],
+    /// Type of encryption.
+    pub scheme: EncryptionScheme,
+    /// Sample encryption pattern.
+    pub pattern: Option<EncryptionPattern>,
+    /// Encryption subsamples.
+    pub subsamples: Vec<EncryptionSubsample>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::Fourcc;
