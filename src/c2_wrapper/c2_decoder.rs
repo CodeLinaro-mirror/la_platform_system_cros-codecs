@@ -495,6 +495,7 @@ where
                                     stream_info.min_num_frames += 1;
                                 }
 
+                                stream_info.min_num_frames += (SCRATCH_QUEUE_SIZE - 1);
                                 self.auxiliary_frame_pool.as_mut().unwrap().resize(&stream_info);
                                 // Retry the frame that caused the format change.
                                 self.awaiting_job_event.write(1).unwrap();
