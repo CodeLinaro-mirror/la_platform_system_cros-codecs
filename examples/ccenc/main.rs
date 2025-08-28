@@ -325,7 +325,6 @@ fn main() {
         aux_framepool_hint_cb,
         alloc_cb,
         C2VaapiEncoderOptions {
-            low_power: args.low_power,
             visible_resolution: Resolution { width: args.width, height: args.height },
             sync_frame_period_in_num_frames: args.sync_frame_period,
             // TODO(b/438179431): Add profile and level args

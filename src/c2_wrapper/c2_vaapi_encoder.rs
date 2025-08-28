@@ -25,7 +25,6 @@ use crate::Resolution;
 
 #[derive(Clone, Debug)]
 pub struct C2VaapiEncoderOptions {
-    pub low_power: bool,
     pub visible_resolution: Resolution,
     /// How often to produce a "sync frame."
     ///
@@ -38,7 +37,6 @@ pub struct C2VaapiEncoderOptions {
 
 pub struct C2VaapiEncoder {
     display: Rc<libva::Display>,
-    low_power: bool,
     visible_resolution: Resolution,
     sync_frame_period_in_num_frames: u16,
     coded_resolution: Resolution,
@@ -61,7 +59,6 @@ impl C2EncoderBackend for C2VaapiEncoder {
         let display = libva::Display::open().ok_or("Error opening LibVA display!".to_string())?;
         Ok(Self {
             display: display,
-            low_power: options.low_power,
             visible_resolution: options.visible_resolution.clone(),
             sync_frame_period_in_num_frames: options.sync_frame_period_in_num_frames,
             // TODO: This really shouldn't be necessary, but for some reason minigbm gets the
@@ -101,7 +98,6 @@ impl C2EncoderBackend for C2VaapiEncoder {
                     },
                     Fourcc::from(input_format),
                     self.visible_resolution.clone(),
-                    self.low_power,
                     BlockingMode::Blocking,
                 )
                 .map_err(|err| format!("Error initializing encoder! {:?}", err))?;
@@ -119,7 +115,6 @@ impl C2EncoderBackend for C2VaapiEncoder {
                     },
                     Fourcc::from(input_format),
                     self.visible_resolution.clone(),
-                    self.low_power,
                     BlockingMode::Blocking,
                 )
                 .map_err(|err| format!("Error initializing encoder! {:?}", err))?;
@@ -137,7 +132,6 @@ impl C2EncoderBackend for C2VaapiEncoder {
                     },
                     Fourcc::from(input_format),
                     self.visible_resolution.clone(),
-                    self.low_power,
                     BlockingMode::Blocking,
                 )
                 .map_err(|err| format!("Error initializing encoder! {:?}", err))?;
