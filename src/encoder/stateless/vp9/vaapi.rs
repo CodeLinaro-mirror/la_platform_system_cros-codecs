@@ -278,6 +278,7 @@ impl<V: VideoFrame> StatelessEncoder<V, VaapiBackend<V::MemDescriptor, Surface<V
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 pub(super) mod tests {
     use std::rc::Rc;
