@@ -550,7 +550,6 @@ impl<V: VideoFrame>
         config: EncoderConfig,
         fourcc: Fourcc,
         coded_size: Resolution,
-        low_power: bool,
         blocking_mode: BlockingMode,
     ) -> EncodeResult<Self> {
         let va_profile = match config.profile {
@@ -563,14 +562,7 @@ impl<V: VideoFrame>
             return Err(EncodeError::Unsupported);
         }
 
-        let backend = VaapiBackend::new(
-            display,
-            va_profile,
-            fourcc,
-            coded_size,
-            libva::VA_RC_CQP,
-            low_power,
-        )?;
+        let backend = VaapiBackend::new(display, va_profile, fourcc, coded_size, libva::VA_RC_CQP)?;
 
         Self::new_av1(backend, config, blocking_mode)
     }

@@ -177,7 +177,6 @@ where
         fourcc: Fourcc,
         coded_size: Resolution,
         bitrate_control: u32,
-        low_power: bool,
     ) -> StatelessBackendResult<Self> {
         let format_map = FORMAT_MAP
             .iter()
@@ -185,6 +184,18 @@ where
             .ok_or_else(|| StatelessBackendError::UnsupportedFormat)?;
 
         let rt_format = format_map.rt_format;
+
+        // Use the low-power mode if available.
+        let va_supported_entrypoints = display.query_config_entrypoints(va_profile)?;
+        let va_entrypoint_to_use = if va_supported_entrypoints.contains(&VAEntrypointEncSliceLP) {
+            VAEntrypointEncSliceLP
+        } else if (va_supported_entrypoints.contains(&VAEntrypointEncSlice)) {
+            VAEntrypointEncSlice
+        } else {
+            return Err(StatelessBackendError::Other(anyhow!(format!(
+                "Encoding is not supported for {va_profile}"
+            ))));
+        };
 
         let va_config = display.create_config(
             vec![
@@ -198,7 +209,7 @@ where
                 },
             ],
             va_profile,
-            if low_power { VAEntrypointEncSliceLP } else { VAEntrypointEncSlice },
+            va_entrypoint_to_use,
         )?;
 
         let context = display.create_context::<M>(

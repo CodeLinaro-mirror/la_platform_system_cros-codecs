@@ -261,7 +261,6 @@ impl<V: VideoFrame> StatelessEncoder<V, VaapiBackend<V::MemDescriptor, Surface<V
         config: EncoderConfig,
         fourcc: Fourcc,
         coded_size: Resolution,
-        low_power: bool,
         blocking_mode: BlockingMode,
     ) -> EncodeResult<Self> {
         let bitrate_control = match config.initial_tunings.rate_control {
@@ -274,8 +273,7 @@ impl<V: VideoFrame> StatelessEncoder<V, VaapiBackend<V::MemDescriptor, Surface<V
             BitDepth::Depth10 | BitDepth::Depth12 => VAProfileVP9Profile2,
         };
 
-        let backend =
-            VaapiBackend::new(display, va_profile, fourcc, coded_size, bitrate_control, low_power)?;
+        let backend = VaapiBackend::new(display, va_profile, fourcc, coded_size, bitrate_control)?;
         Self::new_vp9(backend, config, blocking_mode)
     }
 }
