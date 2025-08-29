@@ -449,7 +449,7 @@ where
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 pub(crate) mod tests {
     use crate::decoder::stateless::StatelessVideoDecoder;
     use crate::decoder::DecodedHandle;

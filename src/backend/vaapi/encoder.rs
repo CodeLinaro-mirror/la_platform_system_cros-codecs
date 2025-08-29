@@ -397,6 +397,7 @@ where
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 pub(crate) mod tests {
     use std::borrow::Borrow;

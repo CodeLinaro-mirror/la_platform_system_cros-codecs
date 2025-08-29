@@ -58,6 +58,7 @@ rust_defaults {
         "libnix",
         "libzerocopy",
         "librand",
+        "libstatic_assertions",
         "libvulkano",
         "libenv_logger",
     ],
@@ -80,7 +81,6 @@ rust_library {
         "cros_codecs_protected_content_defaults",
     ],
     enabled: false,
-    rustlibs: ["libstatic_assertions"],
     arch: {
         x86_64: {
             enabled: true,
@@ -126,20 +126,26 @@ rust_test {
     name: "libcros_codecs_device_test",
     defaults: ["libcros_codecs_defaults"],
     enabled: false,
+    features: [
+        "android",
+        "backend",
+    ],
     arch: {
         x86_64: {
             enabled: true,
             features: [
-                "android",
                 "vulkan",
+                "vaapi",
             ],
+            rustlibs: ["libcros_libva"],
         },
         arm64: {
             enabled: true,
             features: [
-                "android",
                 "vulkan",
+                "v4l2",
             ],
+            rustlibs: ["libv4l2r"],
         },
     },
 }

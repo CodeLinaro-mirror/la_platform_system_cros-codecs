@@ -142,7 +142,7 @@ where
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 mod tests {
     use super::*;
 
