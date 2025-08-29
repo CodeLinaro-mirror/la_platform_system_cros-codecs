@@ -2,6 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+use anyhow::anyhow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::fd::{AsRawFd, RawFd};
@@ -46,18 +47,23 @@ impl<V: VideoFrame> DeviceHandle<V> {
         let devices = enumerate_devices(format);
         let (video_device_path, media_device_path) = match devices {
             Some(paths) => paths,
-            None => return Err(NewStatelessDecoderError::DriverInitialization),
+            None => {
+                return Err(NewStatelessDecoderError::DriverInitialization(anyhow!(
+                    "Unable to find hardware nodes for {}.",
+                    format
+                )))
+            }
         };
 
         let video_device_config = DeviceConfig::new().non_blocking_dqbuf();
         let video_device = Arc::new(
             VideoDevice::open(&video_device_path, video_device_config)
-                .map_err(|_| NewStatelessDecoderError::DriverInitialization)?,
+                .map_err(|e| NewStatelessDecoderError::DriverInitialization(e.into()))?,
         );
 
         let media_device =
             open(&media_device_path, OFlag::O_RDWR | OFlag::O_CLOEXEC, Mode::empty())
-                .map_err(|_| NewStatelessDecoderError::DriverInitialization)?;
+                .map_err(|e| NewStatelessDecoderError::DriverInitialization(e.into()))?;
         let output_queue = V4l2OutputQueue::new(video_device.clone())?;
         let capture_queue = V4l2CaptureQueue::new(video_device.clone())?;
         Ok(Self {
@@ -72,10 +78,10 @@ impl<V: VideoFrame> DeviceHandle<V> {
     pub fn reset_queues(&mut self) -> Result<(), QueueError> {
         self.output_queue
             .reset(self.video_device.clone())
-            .map_err(|_| QueueError::ResetOutputQueue)?;
+            .map_err(|e| QueueError::ResetOutputQueue(e.into()))?;
         self.capture_queue
             .reset(self.video_device.clone())
-            .map_err(|_| QueueError::ResetCaptureQueue)
+            .map_err(|e| QueueError::ResetCaptureQueue(e.into()))
     }
 
     fn alloc_request(&self) -> ioctl::Request {
@@ -88,7 +94,7 @@ impl<V: VideoFrame> DeviceHandle<V> {
                 Ok(_) => {
                     break;
                 }
-                Err(QueueError::BufferDequeue) => {
+                Err(QueueError::BufferDequeue(_)) => {
                     sleep(back_off_duration);
                     back_off_duration = back_off_duration + back_off_duration;
                     continue;

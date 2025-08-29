@@ -364,8 +364,8 @@ pub enum NewStatelessDecoderError {
     Epoll(Errno),
     #[error("failed to add poll FDs to decoder Epoll: {0}")]
     EpollAdd(Errno),
-    #[error("failed to initialize the driver")]
-    DriverInitialization,
+    #[error(transparent)]
+    DriverInitialization(anyhow::Error),
 }
 
 impl<C, B> StatelessDecoder<C, B>
