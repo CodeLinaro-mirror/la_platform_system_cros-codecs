@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 mod dummy;
 #[cfg(feature = "v4l2")]
 mod v4l2;
@@ -1276,7 +1276,7 @@ where
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 pub mod tests {
 
     use crate::bitstream_utils::NalIterator;

@@ -242,7 +242,7 @@ impl<T: DecodedHandle> Iterator for ReadyFramesQueue<T> {
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 mod tests {
     use nix::sys::epoll::Epoll;
     use nix::sys::epoll::EpollCreateFlags;

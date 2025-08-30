@@ -437,7 +437,6 @@ impl<V: VideoFrame> StatelessEncoder<V, VaapiBackend<V::MemDescriptor, Surface<V
         config: EncoderConfig,
         fourcc: Fourcc,
         coded_size: Resolution,
-        low_power: bool,
         blocking_mode: BlockingMode,
     ) -> EncodeResult<Self> {
         let va_profile = match config.profile {
@@ -452,8 +451,7 @@ impl<V: VideoFrame> StatelessEncoder<V, VaapiBackend<V::MemDescriptor, Surface<V
             RateControl::ConstantQuality(_) => libva::VA_RC_CQP,
         };
 
-        let backend =
-            VaapiBackend::new(display, va_profile, fourcc, coded_size, bitrate_control, low_power)?;
+        let backend = VaapiBackend::new(display, va_profile, fourcc, coded_size, bitrate_control)?;
 
         Self::new_h264(backend, config, blocking_mode)
     }

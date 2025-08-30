@@ -30,7 +30,7 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::Resolution;
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 mod dummy;
 #[cfg(feature = "v4l2")]
 mod v4l2;
@@ -577,7 +577,7 @@ where
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 pub mod tests {
     use crate::bitstream_utils::IvfIterator;
     use crate::decoder::stateless::av1::Av1;

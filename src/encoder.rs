@@ -246,7 +246,7 @@ pub fn simple_encode_loop<H>(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 pub(crate) mod tests {
     #[cfg(feature = "v4l2")]
     use crate::encoder::FrameMetadata;

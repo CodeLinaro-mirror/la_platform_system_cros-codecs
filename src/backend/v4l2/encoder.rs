@@ -989,6 +989,7 @@ pub fn v4l2_format_to_frame_layout(format: &v4l2r::Format) -> FrameLayout {
     layout
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 pub(crate) mod tests {
     use std::os::fd::AsFd;
