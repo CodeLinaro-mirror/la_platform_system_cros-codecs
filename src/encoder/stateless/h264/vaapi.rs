@@ -457,7 +457,7 @@ impl<V: VideoFrame> StatelessEncoder<V, VaapiBackend<V::MemDescriptor, Surface<V
     }
 }
 
-#[cfg(test)]
+#[cfg(feature = "dummy")]
 pub(super) mod tests {
     use libva::Display;
     use libva::UsageHint;

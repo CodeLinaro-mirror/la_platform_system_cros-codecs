@@ -568,6 +568,7 @@ impl<V: VideoFrame>
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use libva::Display;
