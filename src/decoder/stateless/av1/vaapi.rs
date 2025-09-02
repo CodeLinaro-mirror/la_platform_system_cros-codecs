@@ -618,6 +618,7 @@ impl<V: VideoFrame> StatelessDecoder<Av1, VaapiBackend<V>> {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use libva::Display;

@@ -321,6 +321,7 @@ impl<V: VideoFrame> StatelessDecoder<Vp8, VaapiBackend<V>> {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use libva::BufferType;

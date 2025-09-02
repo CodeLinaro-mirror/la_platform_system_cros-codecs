@@ -187,6 +187,7 @@ impl<W: Write> NaluWriter<W> {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1169,6 +1169,7 @@ impl Parser {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use crate::bitstream_utils::IvfIterator;

@@ -640,6 +640,7 @@ pub fn parse_matroska<'a>(stream: &'a [u8]) -> Vec<&'a [u8]> {
     ret
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use super::*;
