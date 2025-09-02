@@ -87,6 +87,7 @@ rust_library {
             features: [
                 "vaapi",
                 "backend",
+                "ubc",
             ],
 
             rustlibs: ["libcros_libva"],
