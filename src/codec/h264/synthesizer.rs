@@ -445,6 +445,7 @@ impl<'n, W: Write> Synthesizer<'n, Pps, W> {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;

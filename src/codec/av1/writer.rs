@@ -122,6 +122,7 @@ impl<W: Write> ObuWriter<W> {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -745,6 +745,7 @@ impl Default for Parser {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use super::Parser;

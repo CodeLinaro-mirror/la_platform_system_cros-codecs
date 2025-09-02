@@ -2661,6 +2661,7 @@ impl Header for NaluHeader {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;

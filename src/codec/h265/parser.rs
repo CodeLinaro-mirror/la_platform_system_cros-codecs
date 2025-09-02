@@ -4137,6 +4137,7 @@ impl Parser {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;

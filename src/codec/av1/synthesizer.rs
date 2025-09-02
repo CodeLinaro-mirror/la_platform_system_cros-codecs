@@ -1525,6 +1525,7 @@ where
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
 

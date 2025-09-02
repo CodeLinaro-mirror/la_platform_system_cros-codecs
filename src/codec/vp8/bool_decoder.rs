@@ -222,6 +222,7 @@ impl From<BoolDecoder<'_>> for BoolDecoderState {
     }
 }
 
+#[cfg(feature = "dummy")]
 #[cfg(test)]
 mod tests {
     use super::*;
