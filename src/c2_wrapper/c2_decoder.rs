@@ -668,10 +668,16 @@ where
             let mut events = [EpollEvent::empty()];
             // TODO: Plumb the `fetchGraphicBlock()` fence into this EpollFD instead of just using
             // a timeout.
-            let _nb_fds = self
-                .epoll_fd
-                .wait(&mut events, EpollTimeout::try_from(Duration::from_millis(10)).unwrap())
-                .unwrap();
+            loop {
+                match self
+                    .epoll_fd
+                    .wait(&mut events, EpollTimeout::try_from(Duration::from_millis(10)).unwrap())
+                {
+                    Ok(_) => break,
+                    Err(EINTR) => continue,
+                    Err(e) => panic!("{}", e),
+                }
+            }
 
             if events == [EpollEvent::new(EpollFlags::EPOLLIN, 2)] {
                 self.awaiting_job_event.read().unwrap();
