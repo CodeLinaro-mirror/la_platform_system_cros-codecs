@@ -28,11 +28,15 @@ use v4l2r::device::AllocatedQueue;
 use v4l2r::device::Device;
 use v4l2r::device::Stream;
 use v4l2r::device::TryDequeue;
+use v4l2r::ioctl::DqBufIoctlError;
 use v4l2r::ioctl::GFmtError;
 use v4l2r::ioctl::IoctlConvertError;
 use v4l2r::ioctl::QBufIoctlError;
+use v4l2r::ioctl::ReqbufsError;
 use v4l2r::ioctl::SFmtError;
+use v4l2r::ioctl::StreamOffError;
 use v4l2r::ioctl::StreamOnError;
+use v4l2r::ioctl::V4l2BufferFromError;
 use v4l2r::memory::BufferHandles;
 use v4l2r::memory::Memory;
 use v4l2r::memory::MemoryType;
@@ -73,35 +77,35 @@ enum V4l2CaptureQueueHandle<T: v4l2r::device::queue::direction::Direction, V: Vi
 #[derive(Debug, Error)]
 pub enum QueueError {
     #[error("unable to create queue.")]
-    Creation,
+    Creation(#[from] CreateQueueError),
     #[error("failed to get format for queue.")]
-    FormatGet,
+    FormatGet(#[from] GFmtError),
     #[error("failed to set format for queue.")]
-    FormatSet,
+    FormatSet(#[from] SFmtError),
     #[error("failed requesting buffers.")]
-    RequestBuffers,
+    RequestBuffers(#[from] RequestBuffersError),
     #[error("unable to stream on.")]
-    StreamOn,
+    StreamOn(#[from] StreamOnError),
     #[error("driver does not support {0}.")]
     UnsupportedPixelFormat(Fourcc),
     #[error("operation can not be performed in this state.")]
     State,
     #[error("no buffer to dequeue.")]
-    BufferDequeue,
+    BufferDequeue(anyhow::Error),
     #[error("failed to queue buffer.")]
-    BufferQueue,
+    BufferQueue(anyhow::Error),
     #[error("requested {0} buffers, only {1} allocated")]
     NotEnoughRequestedBuffers(usize, usize),
     #[error("failed to stream off.")]
-    StreamOff,
+    StreamOff(#[from] StreamOffError),
     #[error("failed to get queue handle.")]
     QueueHandle,
     #[error("failed to free buffers.")]
-    FreeBuffer,
+    FreeBuffer(#[from] ReqbufsError),
     #[error("failed to reset OUTPUT queue.")]
-    ResetOutputQueue,
+    ResetOutputQueue(anyhow::Error),
     #[error("failed to reset CAPTURE queue.")]
-    ResetCaptureQueue,
+    ResetCaptureQueue(anyhow::Error),
     #[error("unable to access device handle.")]
     InvalidDevice,
 }
@@ -113,50 +117,26 @@ impl From<QueueError> for DecodeError {
 }
 
 impl<B: BufferHandles> From<v4l2r::device::queue::qbuf::QueueError<B>> for QueueError {
-    fn from(_err: v4l2r::device::queue::qbuf::QueueError<B>) -> Self {
-        QueueError::BufferQueue
-    }
-}
-
-impl From<CreateQueueError> for QueueError {
-    fn from(_err: CreateQueueError) -> Self {
-        QueueError::Creation
-    }
-}
-
-impl From<GFmtError> for QueueError {
-    fn from(_err: GFmtError) -> Self {
-        QueueError::FormatGet
-    }
-}
-
-impl From<SFmtError> for QueueError {
-    fn from(_err: SFmtError) -> Self {
-        QueueError::FormatSet
-    }
-}
-
-impl From<RequestBuffersError> for QueueError {
-    fn from(_err: RequestBuffersError) -> Self {
-        QueueError::RequestBuffers
-    }
-}
-
-impl From<StreamOnError> for QueueError {
-    fn from(_err: StreamOnError) -> Self {
-        QueueError::StreamOn
-    }
-}
-
-impl From<GetFreeBufferError> for QueueError {
-    fn from(_err: GetFreeBufferError) -> Self {
-        QueueError::BufferDequeue
+    fn from(err: v4l2r::device::queue::qbuf::QueueError<B>) -> Self {
+        QueueError::BufferQueue(anyhow::anyhow!(err.error))
     }
 }
 
 impl From<IoctlConvertError<QBufIoctlError, Infallible>> for QueueError {
-    fn from(_err: IoctlConvertError<QBufIoctlError, Infallible>) -> Self {
-        QueueError::BufferQueue
+    fn from(err: IoctlConvertError<QBufIoctlError, Infallible>) -> Self {
+        QueueError::BufferQueue(anyhow::anyhow!(err))
+    }
+}
+
+impl From<GetFreeBufferError> for QueueError {
+    fn from(err: GetFreeBufferError) -> Self {
+        QueueError::BufferDequeue(anyhow::anyhow!(err))
+    }
+}
+
+impl From<IoctlConvertError<DqBufIoctlError, V4l2BufferFromError>> for QueueError {
+    fn from(err: IoctlConvertError<DqBufIoctlError, V4l2BufferFromError>) -> Self {
+        QueueError::BufferDequeue(anyhow::anyhow!(err))
     }
 }
 
@@ -230,7 +210,7 @@ const NUM_OUTPUT_BUFFERS: u32 = 2;
 impl V4l2OutputQueue {
     pub fn new(device: Arc<Device>) -> Result<Self, NewStatelessDecoderError> {
         let handle = Queue::get_output_mplane_queue(device)
-            .map_err(|_| NewStatelessDecoderError::DriverInitialization)?;
+            .map_err(|e| NewStatelessDecoderError::DriverInitialization(e.into()))?;
         log::debug!("output queue created");
         let handle = Rc::new(RefCell::new(V4l2OutputQueueHandle::Init(handle)));
         Ok(Self { handle })
@@ -240,13 +220,10 @@ impl V4l2OutputQueue {
         let handle = self.handle.take();
         let (ret, handle) = match handle {
             V4l2OutputQueueHandle::Streaming(handle) => {
-                handle.stream_off().map_err(|_| QueueError::StreamOff)?;
-                (Rc::into_inner(handle).ok_or(QueueError::QueueHandle)?)
-                    .free_buffers()
-                    .map_err(|_| QueueError::FreeBuffer)?;
+                handle.stream_off()?;
+                (Rc::into_inner(handle).ok_or(QueueError::QueueHandle)?).free_buffers()?;
 
-                let queue_handle = Queue::get_output_mplane_queue(device.clone())
-                    .map_err(|_| QueueError::QueueHandle);
+                let queue_handle = Queue::get_output_mplane_queue(device.clone());
 
                 (Ok(()), V4l2OutputQueueHandle::Init(queue_handle?))
             }
@@ -316,7 +293,7 @@ impl V4l2OutputQueue {
         let handle = &*self.handle.borrow();
         match handle {
             V4l2OutputQueueHandle::Streaming(handle) => {
-                handle.try_dequeue().map_err(|_| QueueError::BufferDequeue)?;
+                handle.try_dequeue()?;
                 Ok(())
             }
             _ => Err(QueueError::State),
@@ -352,7 +329,7 @@ pub struct V4l2CaptureQueue<V: VideoFrame> {
 impl<V: VideoFrame> V4l2CaptureQueue<V> {
     pub fn new(device: Arc<Device>) -> Result<Self, NewStatelessDecoderError> {
         let handle = Queue::get_capture_mplane_queue(device.clone())
-            .map_err(|_| NewStatelessDecoderError::DriverInitialization)?;
+            .map_err(|e| NewStatelessDecoderError::DriverInitialization(e.into()))?;
         log::debug!("capture queue created");
         let handle = RefCell::new(V4l2CaptureQueueHandle::Init(handle));
         Ok(Self { handle, num_buffers: 0, format: Default::default(), device: device })
@@ -362,13 +339,10 @@ impl<V: VideoFrame> V4l2CaptureQueue<V> {
         let handle = self.handle.take();
         let (ret, handle) = match handle {
             V4l2CaptureQueueHandle::Streaming(handle) => {
-                handle.stream_off().map_err(|_| QueueError::StreamOff)?;
-                (Rc::into_inner(handle).ok_or(QueueError::QueueHandle)?)
-                    .free_buffers()
-                    .map_err(|_| QueueError::FreeBuffer)?;
+                handle.stream_off()?;
+                (Rc::into_inner(handle).ok_or(QueueError::QueueHandle)?).free_buffers()?;
 
-                let queue_handle = Queue::get_capture_mplane_queue(device.clone())
-                    .map_err(|_| QueueError::QueueHandle);
+                let queue_handle = Queue::get_capture_mplane_queue(device.clone());
 
                 (Ok(()), V4l2CaptureQueueHandle::Init(queue_handle?))
             }
