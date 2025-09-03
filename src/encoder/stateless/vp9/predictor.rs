@@ -20,6 +20,8 @@ use crate::encoder::Tunings;
 
 pub(crate) const MIN_Q_IDX: u8 = 0;
 pub(crate) const MAX_Q_IDX: u8 = 255;
+pub(crate) const MIN_LF_LEVEL: u8 = 0;
+pub(crate) const MAX_LF_LEVEL: u8 = 63;
 
 pub(crate) struct LowDelayVP9Delegate {
     config: EncoderConfig,
@@ -59,10 +61,12 @@ impl<Picture, Reference> LowDelayVP9<Picture, Reference> {
                 // given QP value.
                 // The libvpx vp9 loop filter calculation:
                 // https://chromium.googlesource.com/webm/libvpx/+/ff1d193f4b9dfa9b2ced51efbb6ec7a69e58e88c/vp9/encoder/vp9_picklpf.c#172
-                let mut filter = (base_q_idx as f64 * 0.316206 / 4.0 + 3.87252) as u8;
-                if filter >= 4 && matches!(frame_type, FrameType::KeyFrame) {
-                    filter -= 4;
-                }
+                // Note that we have simplified the original algorithm significantly here. We skip
+                // the AC_QUANT lookup and all the biasing logic. It was found that the original
+                // algorithm behaves poorly when base_q_idx is low, which in turn was causing
+                // failures in VP9 quality CTS tests.
+                let mut filter =
+                    ((base_q_idx as f64 * 0.316206) as u8).clamp(MIN_LF_LEVEL, MAX_LF_LEVEL);
                 (base_q_idx, filter)
             } else {
                 // Pick middle Q index
