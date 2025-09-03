@@ -88,6 +88,9 @@ where
             next_start_code_offset - trailing_zero_byte - nalu_offset
         };
 
+        // Set the bitstream position to the next start offset for the caller to know the number of read byts.
+        cursor.set_position(u64::try_from(next_start_code_offset).map_err(|err| err.to_string())?);
+
         Ok(Nalu {
             header: hdr,
             data: Cow::from(&bitstream[start_code_offset..nalu_offset + nal_size]),
