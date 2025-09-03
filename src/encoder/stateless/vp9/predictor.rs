@@ -67,6 +67,16 @@ impl<Picture, Reference> LowDelayVP9<Picture, Reference> {
                 // failures in VP9 quality CTS tests.
                 let mut filter =
                     ((base_q_idx as f64 * 0.316206) as u8).clamp(MIN_LF_LEVEL, MAX_LF_LEVEL);
+                // This is another hack to fix the VP9 quality CTS tests. In particular,
+                // android.video.cts.VideoEncoderDecoderTest#testQual works by creating high
+                // frequency synthetic frames as input and increasing the bitrate to very high
+                // numbers to try to force the encoder to encode as nearly lossless. Unfortunately
+                // turning on the loop filter at all will cause quality degradations in this highly
+                // unnatural configuration. So to work around the issue, we simply disable the loop
+                // filter for very low QP values to reduce the flakiness of this test.
+                if base_q_idx < 20 {
+                    filter = 0;
+                }
                 (base_q_idx, filter)
             } else {
                 // Pick middle Q index
