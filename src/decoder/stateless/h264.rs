@@ -1266,11 +1266,13 @@ where
         &mut self,
         timestamp: u64,
         bitstream: &[u8],
+        bitstream_offset: usize,
         _codec_specific_data: bool,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> Result<(usize, bool), DecodeError> {
+        let bitstream = &bitstream[bitstream_offset..];
         let mut processed_visible_frame = false;
 
         self.wait_for_drc_flush()?;
