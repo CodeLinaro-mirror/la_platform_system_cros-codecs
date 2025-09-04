@@ -594,7 +594,7 @@ where
                         .expect("Could not allocate frame for auxiliary frame pool!")
                         .to_generic_dma_video_frame()
                         .expect("Could not export GBM frame to DMA frame!");
-                    ret.set_modifier(DrmModifier::Linear.into());
+                    ret.set_modifier(decoder_modifier);
                     ret
                 });
                 (
