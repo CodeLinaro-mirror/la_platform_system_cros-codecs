@@ -19,6 +19,8 @@ use crate::DecodedFormat;
 
 pub mod decoder;
 pub mod encoder;
+#[cfg(feature = "intel-protected-content")]
+mod protected_session_manager;
 pub mod surface_pool;
 
 #[allow(dead_code)]

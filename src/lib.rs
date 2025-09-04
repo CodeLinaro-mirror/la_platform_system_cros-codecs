@@ -681,6 +681,12 @@ pub enum EncryptionScheme {
     AesCtr = 2,
 }
 
+impl EncryptionScheme {
+    pub fn is_encrypted(&self) -> bool {
+        *self != Self::Unencrypted
+    }
+}
+
 impl From<u32> for EncryptionScheme {
     fn from(value: u32) -> Self {
         match value {
