@@ -37,6 +37,7 @@ use crate::decoder::DynDecodedHandle;
 use crate::decoder::ReadyFrame;
 use crate::decoder::ReadyFramesQueue;
 use crate::decoder::StreamInfo;
+use crate::CryptoInfo;
 use crate::Resolution;
 
 /// Error returned by `new_picture` methods of the backend, usually to indicate which kind of
@@ -187,6 +188,8 @@ pub trait StatelessVideoDecoder {
         bitstream: &[u8],
         bitstream_offset: usize,
         codec_specific_data: bool,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<<Self::Handle as DecodedHandle>::Frame>,
     ) -> Result<(usize, bool), DecodeError>;
 
@@ -265,9 +268,19 @@ where
         bitstream: &[u8],
         bitstream_offset: usize,
         codec_specific_data: bool,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<<Self::Handle as DecodedHandle>::Frame>,
     ) -> Result<(usize, bool), DecodeError> {
-        self.0.decode(timestamp, bitstream, bitstream_offset, codec_specific_data, alloc_cb)
+        self.0.decode(
+            timestamp,
+            bitstream,
+            bitstream_offset,
+            codec_specific_data,
+            crypto_info,
+            key_handle,
+            alloc_cb,
+        )
     }
 
     fn queue_empty_frame(&mut self, timestamp: u64) {

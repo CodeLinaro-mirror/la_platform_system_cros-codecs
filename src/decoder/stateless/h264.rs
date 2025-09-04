@@ -54,6 +54,7 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
+use crate::CryptoInfo;
 use crate::Rect;
 use crate::Resolution;
 
@@ -1268,6 +1269,8 @@ where
         bitstream: &[u8],
         bitstream_offset: usize,
         _codec_specific_data: bool,
+        _crypto_info: &Option<CryptoInfo>,
+        _key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
