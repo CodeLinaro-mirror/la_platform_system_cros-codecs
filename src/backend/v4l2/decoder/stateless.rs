@@ -21,6 +21,7 @@ use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
+use crate::EncryptionScheme;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -145,6 +146,7 @@ impl<V: VideoFrame> V4l2StatelessDecoderBackend<V> {
                 transfer: Default::default(),
                 matrix: Default::default(),
                 linear: true,
+                encryption_scheme: EncryptionScheme::Unencrypted,
             },
             frame_counter: 0,
         })
