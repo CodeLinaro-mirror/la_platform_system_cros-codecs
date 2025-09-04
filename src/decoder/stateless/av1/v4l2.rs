@@ -45,6 +45,7 @@ use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
+use crate::EncryptionScheme;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -114,8 +115,12 @@ impl<V: VideoFrame> StatelessDecoderBackendPicture<Av1> for V4l2StatelessDecoder
 }
 
 impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V> {
-    fn change_stream_info(&mut self, stream_info: &StreamInfo) -> StatelessBackendResult<()> {
-        self.new_sequence(stream_info, Fourcc::from(b"AV1F"))
+    fn change_stream_info(
+        &mut self,
+        stream_info: &StreamInfo,
+        encryption_scheme: EncryptionScheme,
+    ) -> StatelessBackendResult<()> {
+        self.new_sequence(stream_info, Fourcc::from(b"AV1F"), encryption_scheme)
     }
 
     fn new_picture(
