@@ -14,6 +14,8 @@ use libva::{
     SurfaceMemoryDescriptor, VaError,
 };
 
+#[cfg(feature = "intel-protected-content")]
+use crate::backend::vaapi::protected_session_manager::ProtectedSessionManager;
 use crate::decoder::stateless::StatelessBackendError;
 use crate::decoder::stateless::StatelessBackendResult;
 use crate::decoder::stateless::StatelessCodec;
@@ -24,8 +26,10 @@ use crate::decoder::StreamInfo;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::CryptoInfo;
 use crate::DecodedFormat;
 use crate::EncryptionScheme;
+use crate::EncryptionSubsample;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -243,6 +247,11 @@ pub struct VaapiBackend<V: VideoFrame> {
     pub display: Rc<Display>,
     pub context: Rc<Context>,
     stream_info: StreamInfo,
+
+    // Variables used only in protected content playback.
+    #[cfg(feature = "intel-protected-content")]
+    protected_session_manager: Option<ProtectedSessionManager>,
+
     // TODO: We should try to support context reuse
     _supports_context_reuse: bool,
     _phantom_data: PhantomData<V>,
@@ -286,6 +295,8 @@ impl<V: VideoFrame> VaapiBackend<V> {
             context: context,
             _supports_context_reuse: supports_context_reuse,
             stream_info: init_stream_info,
+            #[cfg(feature = "intel-protected-content")]
+            protected_session_manager: None,
             _phantom_data: Default::default(),
         }
     }
@@ -313,15 +324,15 @@ impl<V: VideoFrame> VaapiBackend<V> {
         self.stream_info.transfer = stream_params.transfer();
         self.stream_info.matrix = stream_params.matrix();
 
+        let encryption_scheme_switch = self.stream_info.encryption_scheme != encryption_scheme;
+        self.stream_info.encryption_scheme = encryption_scheme;
+
         // TODO: Handle context re-use
         // TODO: We should obtain RT_FORMAT from stream_info
         let config = self
             .display
             .create_config(
-                vec![libva::VAConfigAttrib {
-                    type_: libva::VAConfigAttribType::VAConfigAttribRTFormat,
-                    value: rt_format,
-                }],
+                Self::config_attribs(rt_format, self.stream_info.encryption_scheme),
                 stream_params.va_profile().map_err(|_| anyhow!("Could not get VAProfile!"))?,
                 libva::VAEntrypoint::VAEntrypointVLD,
             )
@@ -336,9 +347,49 @@ impl<V: VideoFrame> VaapiBackend<V> {
                 true,
             )
             .map_err(|_| anyhow!("Could not create VAContext!"))?;
+
+        // TODO(b/438752040): Check if this flow works.
+        // ChromeOS flow:
+        // 1. vaDetachProtectedSession() -> 2. vaDestroyContext() -> 3. vaDestroyProtectedSession()
+        // -> 4. vaCreateContext() -> 5. vaCreateProtectedSession() -> 6. vaAttachProtectedSession().
+        // This code flow:
+        // 4. vaCreateContext() [new] -> 1. vaDetachProtectedSession() [old]
+        // -> 5. vaCreateProtectedSession() [new] -> 3. vaDestroyProtectedSession() [old]
+        // -> 6. vaAttachProtectedSession() [new] -> 2. vaDestroyContext() [old]
+        #[cfg(feature = "intel-protected-content")]
+        self.update_protected_session_manager(
+            &context,
+            self.stream_info.encryption_scheme,
+            encryption_scheme_switch,
+        );
+
         self.context = context;
 
         Ok(())
+    }
+
+    // Returns the VAConfigAttrib for vaCreateConfig() for decoding.
+    fn config_attribs(
+        rt_format: u32,
+        encryption_scheme: EncryptionScheme,
+    ) -> Vec<libva::VAConfigAttrib> {
+        let mut attribs = vec![libva::VAConfigAttrib {
+            type_: libva::VAConfigAttribType::VAConfigAttribRTFormat,
+            value: rt_format,
+        }];
+
+        if (encryption_scheme.is_encrypted()) {
+            attribs.push(libva::VAConfigAttrib {
+                type_: libva::VAConfigAttribType::VAConfigAttribEncryption,
+                value: if encryption_scheme == EncryptionScheme::AesCbc {
+                    libva::VA_ENCRYPTION_TYPE_SUBSAMPLE_CBC
+                } else {
+                    libva::VA_ENCRYPTION_TYPE_SUBSAMPLE_CTR
+                },
+            });
+        }
+
+        attribs
     }
 
     pub(crate) fn process_picture<Codec: StatelessCodec>(
@@ -376,6 +427,98 @@ impl<V: VideoFrame> VaapiBackend<V> {
             ),
             display_rect: self.stream_info.display_rect.clone(),
         })))
+    }
+
+    /// Update self.protected_session_manager with a new encryption scheme.
+    /// The protected session manager is attached to the new context, after
+    /// it is detached from the previous context.
+    #[cfg(feature = "intel-protected-content")]
+    fn update_protected_session_manager(
+        &mut self,
+        context: &Rc<Context>,
+        new_encryption_scheme: EncryptionScheme,
+        encryption_scheme_switch: bool,
+    ) -> StatelessBackendResult<()> {
+        if !new_encryption_scheme.is_encrypted() {
+            self.protected_session_manager = None;
+            return Ok(());
+        }
+        if encryption_scheme_switch || self.protected_session_manager.is_none() {
+            self.protected_session_manager = Some(ProtectedSessionManager::new(
+                self.display.clone(),
+                context.clone(),
+                self.stream_info.encryption_scheme,
+            )?);
+        } else {
+            self.protected_session_manager.as_mut().unwrap().replace_context(context.clone())?
+        }
+
+        Ok(())
+    }
+
+    /// Update encryption parameters for the current slice or frame during protected content playback.
+    /// See [ProtectedSessionManager::update_encryption_params] for the details.
+    pub(crate) fn update_encryption_params(
+        &mut self,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        frame_size: usize,
+        current_subsamples: &[EncryptionSubsample],
+    ) -> StatelessBackendResult<()> {
+        // TODO(b/438752040): Check scheme doesn't become Unencrypted during
+        // protected content playback after the encrypted bitstream part starts.
+        #[cfg(feature = "intel-protected-content")]
+        if let Some(crypto_info) = crypto_info {
+            let protected_session_manager = self
+                .protected_session_manager
+                .as_mut()
+                .context("ProtectedSessionManager is not initialized")?;
+
+            protected_session_manager.update_encryption_params(
+                crypto_info,
+                key_handle,
+                frame_size,
+                &crypto_info.subsamples,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Add the VABuffer for encryption parameters to Picture when the parameter is
+    /// set by [`update_encryption_params``].
+    pub(crate) fn add_encryption_params_buffer(
+        &mut self,
+        picture: &mut VaapiPicture<V>,
+    ) -> StatelessBackendResult<()> {
+        #[cfg(feature = "intel-protected-content")]
+        if let Some(protected_session_manager) = &mut self.protected_session_manager {
+            let encryption_params = protected_session_manager.take_encryption_params();
+            if encryption_params.is_none() {
+                // Check if this is a real error or not.
+                log::warn!("No encryption params is set");
+                return Ok(());
+            }
+            let encryption_params_buf = self
+                .context
+                .create_buffer(libva::BufferType::EncryptionParameters(encryption_params.unwrap()))
+                .context("while creating encryption parameters buffer")?;
+            picture.add_buffer(encryption_params_buf);
+        }
+        Ok(())
+    }
+
+    /// Check if the protected session is expired.
+    pub(crate) fn is_protected_session_expired(&mut self) -> bool {
+        #[cfg(feature = "intel-protected-content")]
+        match self.protected_session_manager.as_mut().map_or(Ok(true), |m| m.is_session_alive()) {
+            Ok(alive) => return !alive,
+            Err(e) => {
+                log::error!("failed acquring the session state: {}", e);
+                // When is_session_alive() fails, we regard it as the session is expired.
+                return true;
+            }
+        }
+        false
     }
 }
 
