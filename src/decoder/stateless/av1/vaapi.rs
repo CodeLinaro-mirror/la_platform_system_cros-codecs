@@ -38,6 +38,7 @@ use crate::decoder::BlockingMode;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::CryptoInfo;
 use crate::EncryptionScheme;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -559,6 +560,9 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for VaapiBackend<V> {
         hdr: &FrameHeaderObu,
         reference_frames: &[Option<Self::Handle>; NUM_REF_FRAMES],
         film_grain_frame: &Option<Self::Picture>,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        bitstream_size: usize,
     ) -> StatelessBackendResult<()> {
         let pic_param = build_pic_param(
             hdr,
@@ -573,6 +577,14 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for VaapiBackend<V> {
             .create_buffer(pic_param)
             .context("Failed to create picture parameter buffer")?;
         picture.add_buffer(pic_param);
+
+        self.update_encryption_params(
+            crypto_info,
+            key_handle,
+            bitstream_size,
+            crypto_info.as_ref().map_or(&[], |c| &c.subsamples),
+        )?;
+        self.add_encryption_params_buffer(picture)?;
 
         Ok(())
     }
@@ -602,7 +614,20 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for VaapiBackend<V> {
     }
 
     fn submit_picture(&mut self, picture: Self::Picture) -> StatelessBackendResult<Self::Handle> {
-        self.process_picture::<Av1>(picture)
+        let process_result = self.process_picture::<Av1>(picture);
+
+        if process_result.is_err() && self.is_protected_session_expired() {
+            // The protected content playback fails because the protected session is dead.
+            // In Android, we cannot recover in this case.
+            // The protected session is cleaned up in StatelessBackendResult's Drop().
+            // The invoked VA-API are
+            // vaDetachProtectedSession() -> vaDestroyContext() -> vaDestroyProtectedSession().
+            return Err(
+                anyhow!("Protected session is dead. Cannot recover from this error.").into()
+            );
+        }
+
+        process_result
     }
 
     fn submit_film_grain_picture(

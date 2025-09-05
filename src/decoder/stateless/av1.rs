@@ -79,6 +79,9 @@ pub trait StatelessAV1DecoderBackend:
         hdr: &FrameHeaderObu,
         reference_frames: &[Option<Self::Handle>; NUM_REF_FRAMES],
         film_grain_frame: &Option<Self::Picture>,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        bitstream_size: usize,
     ) -> StatelessBackendResult<()>;
 
     /// Called to dispatch a decode operation to the backend.
@@ -137,8 +140,10 @@ pub struct AV1DecoderState<H: DecodedHandle, P> {
 
     film_grain_frames: [Option<H>; NUM_REF_FRAMES],
 
-    /// Keeps track of the last values seen for negotiation purposes.
+    /// Keeps track of the last stream info seen for negotiation purposes.
     stream_info: Option<StreamInfo>,
+    /// Keeps track of the last encryption scheme seen for negotiation purposes.
+    encryption_scheme: EncryptionScheme,
 
     /// The picture currently being decoded. We need to preserve it between
     /// calls to `decode` because multiple tiles will be processed in different
@@ -163,6 +168,7 @@ where
             reference_frames: Default::default(),
             film_grain_frames: Default::default(),
             stream_info: Default::default(),
+            encryption_scheme: EncryptionScheme::Unencrypted,
             current_pic: Default::default(),
             frame_count: Default::default(),
             highest_spatial_layer: Default::default(),
@@ -193,6 +199,9 @@ where
         &mut self,
         frame_header: FrameHeaderObu,
         timestamp: u64,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        bitstream_size: usize,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
@@ -231,6 +240,9 @@ where
                 &frame_header,
                 &self.codec.reference_frames,
                 &film_grain_frame,
+                &crypto_info,
+                &key_handle,
+                bitstream_size,
             )?;
 
             self.codec.current_pic = Some(CurrentPicState::RegularFrame {
@@ -266,12 +278,22 @@ where
         &mut self,
         frame: FrameObu,
         timestamp: u64,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        bitstream_size: usize,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> Result<(), DecodeError> {
         let FrameObu { header, tile_group } = frame;
-        self.decode_frame_header(header, timestamp, alloc_cb)?;
+        self.decode_frame_header(
+            header,
+            timestamp,
+            &crypto_info,
+            &key_handle,
+            bitstream_size,
+            alloc_cb,
+        )?;
         self.decode_tile_group(tile_group)?;
         Ok(())
     }
@@ -370,8 +392,8 @@ where
         bitstream: &[u8],
         bitstream_offset: usize,
         codec_specific_data: bool,
-        _crypto_info: &Option<CryptoInfo>,
-        _key_handle: &Vec<u8>,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
@@ -450,8 +472,17 @@ where
                     None => true,
                 };
 
+                // Process encryption scheme change only with sequence header OBU.
+                let new_encryption_scheme = crypto_info
+                    .as_ref()
+                    .map(|info| info.scheme)
+                    .unwrap_or(EncryptionScheme::Unencrypted);
+                let encryption_scheme_differs =
+                    new_encryption_scheme != self.codec.encryption_scheme;
+
                 if matches!(self.decoding_state, DecodingState::AwaitingStreamInfo)
                     || sequence_differs
+                    || encryption_scheme_differs
                 {
                     if self.codec.current_pic.is_some() {
                         return Err(DecodeError::DecoderError(anyhow!(
@@ -471,13 +502,14 @@ where
                     }
 
                     log::debug!(
-                        "found new sequence, resolution: {:?}, profile: {:?}, bit depth: {:?}",
+                        "found new sequence, resolution: {:?}, profile: {:?}, bit depth: {:?}, encryption_scheme: {:?}",
                         Resolution::from((
                             sequence.max_frame_width_minus_1 as u32 + 1,
                             sequence.max_frame_height_minus_1 as u32 + 1
                         )),
                         sequence.seq_profile,
-                        sequence.bit_depth
+                        sequence.bit_depth,
+                        new_encryption_scheme
                     );
                     /* there is nothing to drain, much like vp8 and vp9 */
                     self.codec.highest_spatial_layer = self.codec.parser.highest_operating_point();
@@ -487,8 +519,11 @@ where
                         render_width: sequence.max_frame_width_minus_1 as u32 + 1,
                         render_height: sequence.max_frame_height_minus_1 as u32 + 1,
                     };
-                    self.backend.change_stream_info(&stream_info, EncryptionScheme::Unencrypted)?;
+                    self.backend.change_stream_info(&stream_info, new_encryption_scheme)?;
                     self.await_format_change(stream_info);
+                    // Updating encryption_scheme here should work as a new OBU is not processed
+                    // while we are waiting for format change.
+                    self.codec.encryption_scheme = new_encryption_scheme;
                 }
             }
             ParsedObu::FrameHeader(frame_header) => {
@@ -500,7 +535,14 @@ where
                      * next frame */
                     self.submit_frame(timestamp)?;
                 }
-                self.decode_frame_header(frame_header, timestamp, alloc_cb)?;
+                self.decode_frame_header(
+                    frame_header,
+                    timestamp,
+                    crypto_info,
+                    key_handle,
+                    bitstream.len(),
+                    alloc_cb,
+                )?;
             }
             ParsedObu::TileGroup(tile_group) => {
                 self.decode_tile_group(tile_group)?;
@@ -521,7 +563,7 @@ where
                         render_height: frame.header.render_height,
                     };
                     self.backend
-                        .change_stream_info(&new_stream_info, EncryptionScheme::Unencrypted)?;
+                        .change_stream_info(&new_stream_info, self.codec.encryption_scheme)?;
                     // TODO(b/407100275): calling await_format_change() and returning
                     // DecodeError::CheckEvents gives the client a chance to handle a resolution
                     // change event that occurs at a frame. However, it's not clear that this is
@@ -536,7 +578,14 @@ where
                      * next frame */
                     self.submit_frame(timestamp)?;
                 }
-                self.decode_frame(frame, timestamp, alloc_cb)?;
+                self.decode_frame(
+                    frame,
+                    timestamp,
+                    crypto_info,
+                    key_handle,
+                    bitstream.len(),
+                    alloc_cb,
+                )?;
                 /* submit this frame immediately, as we need to update the
                  * DPB and the reference info state *before* processing the
                  * next frame */
