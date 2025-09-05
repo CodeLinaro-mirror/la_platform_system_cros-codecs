@@ -729,12 +729,14 @@ where
                         C2Decoder::ImportingDecoder(decoder, _) => decoder.decode(
                             job.timestamp,
                             bitstream,
+                            job.input_offset,
                             job.codec_specific_data,
                             &mut *self.alloc_cb.lock().unwrap(),
                         ),
                         C2Decoder::ConvertingDecoder(decoder, _) => decoder.decode(
                             job.timestamp,
                             bitstream,
+                            job.input_offset,
                             job.codec_specific_data,
                             &mut || {
                                 let external = (*self.alloc_cb.lock().unwrap())()?;
@@ -755,8 +757,8 @@ where
                 match decode_result {
                     Ok((num_bytes, processed_visible_frame)) => {
                         job.contains_visible_frame |= processed_visible_frame;
-                        if num_bytes != job.input.len() {
-                            job.input = (&job.input[num_bytes..]).to_vec();
+                        job.input_offset += num_bytes;
+                        if job.input_offset != job.input.len() {
                             (*self.work_queue.lock().unwrap()).push_front(job);
                         } else {
                             if job.get_drain() != DrainMode::NoDrain {

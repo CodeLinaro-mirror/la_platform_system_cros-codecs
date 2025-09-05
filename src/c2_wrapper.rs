@@ -54,6 +54,8 @@ pub struct C2DecodeJob<V: VideoFrame> {
     // Compressed input data
     // TODO: Use VideoFrame for input too
     pub input: Vec<u8>,
+    // The offset on `input` for the data to process.
+    pub input_offset: usize,
     // Encryption information needed to decrypt a secure stream.
     pub crypto_info: Option<CryptoInfo>,
     // Key handle data that is optionally needed to perform decryption. The data content is
@@ -93,6 +95,7 @@ impl<V: VideoFrame> Default for C2DecodeJob<V> {
     fn default() -> Self {
         Self {
             input: vec![],
+            input_offset: 0,
             crypto_info: None,
             key_handle: vec![],
             output: None,
