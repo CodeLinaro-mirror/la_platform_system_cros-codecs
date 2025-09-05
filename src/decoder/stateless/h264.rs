@@ -1279,6 +1279,7 @@ where
 
         let mut cursor = Cursor::new(bitstream);
         let nalu = Nalu::next(&mut cursor);
+        let mut consumed_bytes = cursor.position() as usize;
         let nalu = if nalu.is_ok() {
             nalu.unwrap()
         } else if nalu.as_ref().err().unwrap() == "No NAL found" {
@@ -1333,8 +1334,6 @@ where
             }
         }
 
-        let nalu_len = nalu.offset + nalu.size;
-
         match &mut self.decoding_state {
             // Process parameter sets, but skip input until we get information
             // from the stream.
@@ -1352,7 +1351,7 @@ where
             }
         }
 
-        Ok((nalu_len, processed_visible_frame))
+        Ok((consumed_bytes, processed_visible_frame))
     }
 
     fn queue_empty_frame(&mut self, timestamp: u64) {
