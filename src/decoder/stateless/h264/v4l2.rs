@@ -47,8 +47,10 @@ use crate::device::v4l2::stateless::controls::h264::V4l2CtrlH264StartCode;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::CryptoInfo;
 use crate::DecodedFormat;
 use crate::EncryptionScheme;
+use crate::EncryptionSubsample;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -195,6 +197,9 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<
         _: &Pps,
         _: &[&DpbEntry<Self::Handle>],
         _: &[&DpbEntry<Self::Handle>],
+        _: &Option<CryptoInfo>,
+        _: &Vec<u8>,
+        _: &[EncryptionSubsample],
     ) -> StatelessBackendResult<()> {
         const START_CODE: [u8; 3] = [0, 0, 1];
 

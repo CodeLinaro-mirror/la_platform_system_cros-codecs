@@ -41,7 +41,9 @@ use crate::decoder::DecodedHandle;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::CryptoInfo;
 use crate::EncryptionScheme;
+use crate::EncryptionSubsample;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -519,6 +521,9 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for VaapiBackend<V> {
         pps: &Pps,
         ref_pic_list0: &[&DpbEntry<Self::Handle>],
         ref_pic_list1: &[&DpbEntry<Self::Handle>],
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        current_subsamples: &[EncryptionSubsample],
     ) -> StatelessBackendResult<()> {
         let context = &self.context;
 

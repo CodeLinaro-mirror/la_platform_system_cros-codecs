@@ -54,8 +54,10 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
+use crate::utils;
 use crate::CryptoInfo;
 use crate::EncryptionScheme;
+use crate::EncryptionSubsample;
 use crate::Rect;
 use crate::Resolution;
 
@@ -77,6 +79,29 @@ pub fn get_raster_from_zigzag_4x4(src: [u8; 16], dst: &mut [u8; 16]) {
     for i in 0..16 {
         dst[ZIGZAG_4X4[i]] = src[i];
     }
+}
+
+fn subsamples_for_nalu(
+    nalu: &Nalu,
+    bitstream_offset: usize,
+    crypto_info: &Option<CryptoInfo>,
+) -> Result<Vec<EncryptionSubsample>, String> {
+    if crypto_info.is_none() {
+        return Ok(vec![]);
+    }
+    let subsamples = &crypto_info.as_ref().unwrap().subsamples;
+    // `subsamples` are for the entire `bitstream`.
+    // `nalu.offset` is the result for parsing the bitstream[bitstream_offset..].
+    // Add `bitstream_offset` to make `nalu.offset` the offset on the entire `bitstream`.
+    // nalu_begin: after start_code:
+    // nalu_end: NALU end (at the start of next NALU).
+    // .....|0x000001|.................|0x000001|
+    //               ^                 ^
+    //               |                 |
+    //               nalu_begin        nalu_end.
+    let nalu_begin = bitstream_offset + nalu.offset;
+    let nalu_end = bitstream_offset + nalu.offset + nalu.size;
+    utils::subsamples_for_range((nalu_begin, nalu_end), subsamples)
 }
 
 /// Stateless backend methods specific to H.264.
@@ -130,6 +155,9 @@ pub trait StatelessH264DecoderBackend:
         pps: &Pps,
         ref_pic_list0: &[&DpbEntry<Self::Handle>],
         ref_pic_list1: &[&DpbEntry<Self::Handle>],
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        current_subsamples: &[EncryptionSubsample],
     ) -> StatelessBackendResult<()>;
 
     /// Called when the decoder wants the backend to finish the decoding
@@ -1154,6 +1182,9 @@ where
         &mut self,
         cur_pic: &mut CurrentPicState<B::Picture>,
         slice: &Slice,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        current_subsamples: &[EncryptionSubsample],
     ) -> anyhow::Result<()> {
         self.check_first_mb_in_slice(&mut cur_pic.current_macroblock, slice);
 
@@ -1178,6 +1209,9 @@ where
             cur_pic.pps.as_ref(),
             &ref_pic_list0,
             &ref_pic_list1,
+            crypto_info,
+            key_handle,
+            current_subsamples,
         )?;
 
         Ok(())
@@ -1198,6 +1232,9 @@ where
         &mut self,
         timestamp: u64,
         nalu: Nalu,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        current_subsamples: &[EncryptionSubsample],
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
@@ -1223,6 +1260,13 @@ where
             | NaluType::SliceDpc
             | NaluType::SliceIdr
             | NaluType::SliceExt => {
+                if !current_subsamples.is_empty() && current_subsamples[0].clear_bytes == 1 {
+                    // TODO(b/441790118): Support CENCv1.
+                    return Err(DecodeError::ParseFrameError(String::from(
+                        "CENCv1 data has not been supported",
+                    )));
+                }
+
                 let slice = self
                     .codec
                     .parser
@@ -1248,12 +1292,20 @@ where
                     Some(cur_pic) => cur_pic,
                 };
 
-                self.handle_slice(&mut cur_pic, &slice)?;
+                self.handle_slice(
+                    &mut cur_pic,
+                    &slice,
+                    crypto_info,
+                    key_handle,
+                    current_subsamples,
+                )?;
                 self.codec.current_pic = Some(cur_pic);
 
                 Ok(true)
             }
             other => {
+                // TODO(b/441790118): Store NALU data and sub-sample of SEI NALU for decrypting
+                // encrypted slice header in CENCv1.
                 debug!("Unsupported NAL unit type {:?}", other,);
                 Ok(false)
             }
@@ -1274,19 +1326,31 @@ where
         bitstream: &[u8],
         bitstream_offset: usize,
         _codec_specific_data: bool,
-        _crypto_info: &Option<CryptoInfo>,
-        _key_handle: &Vec<u8>,
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> Result<(usize, bool), DecodeError> {
-        let bitstream = &bitstream[bitstream_offset..];
         let mut processed_visible_frame = false;
 
+        // TODO(b/443836904): Remove this relative encrypted range.
+        let relative_encrypted_ranges = crypto_info
+            .as_ref()
+            .map(|crypto_info| {
+                utils::relative_encrypted_ranges(
+                    &crypto_info.subsamples,
+                    bitstream_offset,
+                    bitstream.len(),
+                )
+            })
+            .unwrap_or_default();
+
+        let bitstream = &bitstream[bitstream_offset..];
         self.wait_for_drc_flush()?;
 
         let mut cursor = Cursor::new(bitstream);
-        let nalu = Nalu::next(&mut cursor);
+        let nalu = Nalu::next_in_clear_range(&mut cursor, &relative_encrypted_ranges);
         let mut consumed_bytes = cursor.position() as usize;
         let nalu = if nalu.is_ok() {
             nalu.unwrap()
@@ -1333,7 +1397,8 @@ where
         } else if matches!(self.decoding_state, DecodingState::Reset) {
             let mut cursor = Cursor::new(bitstream);
 
-            while let Ok(nalu) = Nalu::next(&mut cursor) {
+            while let Ok(nalu) = Nalu::next_in_clear_range(&mut cursor, &relative_encrypted_ranges)
+            {
                 // In the Reset state we can resume decoding from any key frame.
                 if matches!(nalu.header.type_, NaluType::SliceIdr) {
                     self.decoding_state = DecodingState::Decoding;
@@ -1342,12 +1407,27 @@ where
             }
         }
 
+        // TODO(b/443836904): Remove bitstream_offset.
+        let subsamples_for_nalu = subsamples_for_nalu(&nalu, bitstream_offset, crypto_info)
+            .map_err(|e| {
+                DecodeError::ParseFrameError(format!(
+                    "failed to compute subsamples for the current nalu: {}",
+                    e
+                ))
+            })?;
         match &mut self.decoding_state {
             // Process parameter sets, but skip input until we get information
             // from the stream.
             DecodingState::AwaitingStreamInfo | DecodingState::Reset => {
                 if matches!(nalu.header.type_, NaluType::Pps) {
-                    processed_visible_frame |= self.process_nalu(timestamp, nalu, alloc_cb)?;
+                    processed_visible_frame |= self.process_nalu(
+                        timestamp,
+                        nalu,
+                        crypto_info,
+                        key_handle,
+                        &subsamples_for_nalu,
+                        alloc_cb,
+                    )?;
                 }
             }
             // Ask the client to confirm the format before we can process this.
@@ -1355,7 +1435,14 @@ where
                 return Err(DecodeError::CheckEvents)
             }
             DecodingState::Decoding => {
-                processed_visible_frame |= self.process_nalu(timestamp, nalu, alloc_cb)?;
+                processed_visible_frame |= self.process_nalu(
+                    timestamp,
+                    nalu,
+                    crypto_info,
+                    key_handle,
+                    &subsamples_for_nalu,
+                    alloc_cb,
+                )?;
             }
         }
 
