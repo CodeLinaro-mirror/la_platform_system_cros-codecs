@@ -37,6 +37,7 @@ use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
 use crate::CryptoInfo;
+use crate::EncryptionScheme;
 use crate::Resolution;
 
 /// Stateless backend methods specific to VP9.
@@ -44,7 +45,11 @@ pub trait StatelessVp9DecoderBackend:
     StatelessDecoderBackend + StatelessDecoderBackendPicture<Vp9>
 {
     /// Called when new stream parameters are found.
-    fn new_sequence(&mut self, header: &Header) -> StatelessBackendResult<()>;
+    fn new_sequence(
+        &mut self,
+        header: &Header,
+        encryption_scheme: EncryptionScheme,
+    ) -> StatelessBackendResult<()>;
 
     /// Allocate all resources required to process a new picture.
     fn new_picture(
@@ -300,7 +305,7 @@ where
                     self.awaiting_format_event.write(1).unwrap();
                     return Err(DecodeError::CheckEvents);
                 }
-                self.backend.new_sequence(&frame.header)?;
+                self.backend.new_sequence(&frame.header, EncryptionScheme::Unencrypted)?;
                 self.await_format_change(frame.header.clone());
             } else if matches!(self.decoding_state, DecodingState::Reset) {
                 // We can resume decoding since the decoding parameters have not changed.

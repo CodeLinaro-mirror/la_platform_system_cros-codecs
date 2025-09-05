@@ -29,6 +29,7 @@ use crate::decoder::stateless::StatelessVideoDecoder;
 use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::CryptoInfo;
+use crate::EncryptionScheme;
 use crate::Resolution;
 
 #[cfg(feature = "dummy")]
@@ -46,7 +47,11 @@ pub trait StatelessAV1DecoderBackend:
     /// `highest_spatial_layer` argument refers to the maximum layer selected by
     /// the client through `set_operating_point()` and the scalability
     /// information present in the stream, if any.
-    fn change_stream_info(&mut self, stream_info: &StreamInfo) -> StatelessBackendResult<()>;
+    fn change_stream_info(
+        &mut self,
+        stream_info: &StreamInfo,
+        encryption_scheme: EncryptionScheme,
+    ) -> StatelessBackendResult<()>;
 
     /// Called when the decoder determines that a new picture was found. The backend allocates all
     /// the resources it needs to process that picture.
@@ -482,7 +487,7 @@ where
                         render_width: sequence.max_frame_width_minus_1 as u32 + 1,
                         render_height: sequence.max_frame_height_minus_1 as u32 + 1,
                     };
-                    self.backend.change_stream_info(&stream_info)?;
+                    self.backend.change_stream_info(&stream_info, EncryptionScheme::Unencrypted)?;
                     self.await_format_change(stream_info);
                 }
             }
@@ -515,7 +520,8 @@ where
                         render_width: frame.header.render_width,
                         render_height: frame.header.render_height,
                     };
-                    self.backend.change_stream_info(&new_stream_info)?;
+                    self.backend
+                        .change_stream_info(&new_stream_info, EncryptionScheme::Unencrypted)?;
                     // TODO(b/407100275): calling await_format_change() and returning
                     // DecodeError::CheckEvents gives the client a chance to handle a resolution
                     // change event that occurs at a frame. However, it's not clear that this is

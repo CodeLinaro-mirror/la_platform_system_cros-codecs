@@ -156,10 +156,12 @@ impl<V: VideoFrame> V4l2StatelessDecoderBackend<V> {
         &mut self,
         stream_params: &StreamData,
         fourcc: Fourcc,
+        encryption_scheme: EncryptionScheme,
     ) -> StatelessBackendResult<()>
     where
         for<'a> &'a StreamData: V4l2StreamInfo,
     {
+        // TODO(b/438773989): Support encryption scheme.
         let coded_resolution = stream_params.coded_size().clone();
         let min_num_frames = stream_params.min_num_frames();
 

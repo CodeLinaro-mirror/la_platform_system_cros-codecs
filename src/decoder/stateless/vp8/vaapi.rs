@@ -34,6 +34,7 @@ use crate::decoder::DecodedHandle;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::EncryptionScheme;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -236,7 +237,7 @@ impl<V: VideoFrame> StatelessDecoderBackendPicture<Vp8> for VaapiBackend<V> {
 
 impl<V: VideoFrame> StatelessVp8DecoderBackend for VaapiBackend<V> {
     fn new_sequence(&mut self, header: &Header) -> StatelessBackendResult<()> {
-        self.new_sequence(header)
+        self.new_sequence(header, EncryptionScheme::Unencrypted)
     }
 
     fn new_picture(
