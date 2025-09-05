@@ -39,6 +39,7 @@ use cros_codecs::video_frame::gbm_video_frame::GbmDevice;
 use cros_codecs::video_frame::gbm_video_frame::GbmUsage;
 use cros_codecs::video_frame::generic_dma_video_frame::GenericDmaVideoFrame;
 use cros_codecs::video_frame::VideoFrame;
+use cros_codecs::EncryptionScheme;
 use cros_codecs::Fourcc;
 use cros_codecs::Rect;
 use cros_codecs::Resolution;
@@ -355,6 +356,7 @@ fn main() {
         transfer: Default::default(),
         matrix: Default::default(),
         linear: Default::default(),
+        encryption_scheme: EncryptionScheme::Unencrypted,
     });
 
     let mut timestamp: u64 = 0;

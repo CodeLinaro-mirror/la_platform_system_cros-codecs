@@ -25,6 +25,7 @@ use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
+use crate::EncryptionScheme;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -82,6 +83,9 @@ pub struct StreamInfo {
     pub matrix: MatrixCoefficients,
     /// Used in the FFI to tell Gralloc to give us CPU readable and writable buffers.
     pub linear: bool,
+    /// Encryption scheme of the stream. The value becomes non EncryptionScheme::Unencrypted only
+    /// when protected content playback.
+    pub encryption_scheme: EncryptionScheme,
 }
 
 /// Events that can be retrieved using the `next_event` method of a decoder.

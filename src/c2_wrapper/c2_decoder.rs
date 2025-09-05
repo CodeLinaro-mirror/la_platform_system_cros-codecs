@@ -731,6 +731,8 @@ where
                             bitstream,
                             job.input_offset,
                             job.codec_specific_data,
+                            &job.crypto_info,
+                            &job.key_handle,
                             &mut *self.alloc_cb.lock().unwrap(),
                         ),
                         C2Decoder::ConvertingDecoder(decoder, _) => decoder.decode(
@@ -738,6 +740,8 @@ where
                             bitstream,
                             job.input_offset,
                             job.codec_specific_data,
+                            &job.crypto_info,
+                            &job.key_handle,
                             &mut || {
                                 let external = (*self.alloc_cb.lock().unwrap())()?;
                                 let internal =

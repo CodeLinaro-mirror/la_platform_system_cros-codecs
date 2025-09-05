@@ -48,6 +48,7 @@ use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
 use crate::EncodedFormat;
+use crate::EncryptionScheme;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -306,6 +307,7 @@ where
             transfer: Default::default(),
             matrix: Default::default(),
             linear: true,
+            encryption_scheme: EncryptionScheme::Unencrypted,
         });
 
         #[cfg(feature = "ubc")]
