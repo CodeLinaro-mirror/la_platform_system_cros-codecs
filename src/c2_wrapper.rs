@@ -320,8 +320,20 @@ where
 
                             // Note that we only lock the state again after the process loop exits.
                             state = state_lock.lock().expect("Could not lock state");
-                            *state = C2State::C2Stopped;
-                            state_cvar.notify_one();
+
+                            // If we're in the "error" state, stay like that so that a potential
+                            // subsequent stop() call doesn't fail because of being in the wrong
+                            // state (it is against the C2 API to stop() while in the "stopped"
+                            // state).
+                            //
+                            // TODO(b/442130756): We should probably revisit the C2 state tracking
+                            // in cros-codecs as available documentation suggests a component
+                            // shouldn't transition into the "stopped" state spontaneously (it
+                            // should only happen in response to a stop() call).
+                            if *state != C2State::C2Error {
+                                *state = C2State::C2Stopped;
+                                state_cvar.notify_one();
+                            }
                         }
                         Err(msg) => {
                             log::debug!("Error instantiating C2Worker {}", msg);
@@ -374,15 +386,25 @@ where
         C2Status::C2Ok
     }
 
-    // Helper method for stop() and reset() to re-use code: if `is_reset` is
-    // true, no state validation is performed (suitable for reset()), otherwise
-    // we validate that we're in the C2Running state (suitable for stop()). This
-    // is necessary to abide by the C2Component API.
+    // Helper method for stop() and reset() to re-use code: if `is_reset` is true, no state
+    // validation is performed (suitable for reset()). Otherwise, we validate that we're in the
+    // "running" state (suitable for stop()) (this is necessary to abide by the C2Component API).
+    //
+    // Note that "running" is a loose term that may not necessarily correspond to
+    // `C2State::C2Running`. While the wording in [1] does not seem to explicitly treat the "error"
+    // state as a "running" state, the wording in other methods (e.g., [2], [3]) do seem to suggest
+    // that the "running" state can potentially include the "error" state. Additionally, other
+    // available documentation indicates that a stop() call while in the "error" state is acceptable
+    // (see b/442130756#comment2).
+    //
+    // [1] https://android.googlesource.com/platform/frameworks/av/+/8d4bdfd/media/codec2/core/include/C2Component.h#589
+    // [2] https://android.googlesource.com/platform/frameworks/av/+/8d4bdfd/media/codec2/core/include/C2Component.h#427
+    // [3] https://android.googlesource.com/platform/frameworks/av/+/8d4bdfd/media/codec2/core/include/C2Component.h#487
     fn stop_internal(&mut self, is_reset: bool) -> C2Status {
         let (state_lock, state_cvar) = &*self.state;
         {
             let mut state = state_lock.lock().expect("Could not lock state");
-            if !is_reset && *state != C2State::C2Running {
+            if !is_reset && (*state != C2State::C2Running && *state != C2State::C2Error) {
                 return C2Status::C2BadState;
             }
             *state = C2State::C2Stopping;
