@@ -25,6 +25,7 @@ use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
+use crate::EncryptionScheme;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -259,6 +260,7 @@ impl<V: VideoFrame> VaapiBackend<V> {
             transfer: Default::default(),
             matrix: Default::default(),
             linear: false,
+            encryption_scheme: EncryptionScheme::Unencrypted,
         };
         let config = display
             .create_config(

@@ -32,6 +32,7 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
+use crate::CryptoInfo;
 use crate::Resolution;
 
 /// Stateless backend methods specific to VP8.
@@ -242,11 +243,15 @@ where
         &mut self,
         timestamp: u64,
         bitstream: &[u8],
+        bitstream_offset: usize,
         codec_specific_data: bool,
+        _crypto_info: &Option<CryptoInfo>,
+        _key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> Result<(usize, bool), DecodeError> {
+        let bitstream = &bitstream[bitstream_offset..];
         if codec_specific_data {
             debug!("discarding {} bytes of codec specific data", bitstream.len());
             return Ok((bitstream.len(), false));

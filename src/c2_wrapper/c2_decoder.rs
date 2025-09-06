@@ -497,6 +497,7 @@ where
 
                                 stream_info.min_num_frames += (SCRATCH_QUEUE_SIZE - 1);
                                 self.auxiliary_frame_pool.as_mut().unwrap().resize(&stream_info);
+                                scratch_queue.clear();
                                 // Retry the frame that caused the format change.
                                 self.awaiting_job_event.write(1).unwrap();
                             }
@@ -594,7 +595,7 @@ where
                         .expect("Could not allocate frame for auxiliary frame pool!")
                         .to_generic_dma_video_frame()
                         .expect("Could not export GBM frame to DMA frame!");
-                    ret.set_modifier(DrmModifier::Linear.into());
+                    ret.set_modifier(decoder_modifier);
                     ret
                 });
                 (
@@ -728,13 +729,19 @@ where
                         C2Decoder::ImportingDecoder(decoder, _) => decoder.decode(
                             job.timestamp,
                             bitstream,
+                            job.input_offset,
                             job.codec_specific_data,
+                            &job.crypto_info,
+                            &job.key_handle,
                             &mut *self.alloc_cb.lock().unwrap(),
                         ),
                         C2Decoder::ConvertingDecoder(decoder, _) => decoder.decode(
                             job.timestamp,
                             bitstream,
+                            job.input_offset,
                             job.codec_specific_data,
+                            &job.crypto_info,
+                            &job.key_handle,
                             &mut || {
                                 let external = (*self.alloc_cb.lock().unwrap())()?;
                                 let internal =
@@ -754,8 +761,8 @@ where
                 match decode_result {
                     Ok((num_bytes, processed_visible_frame)) => {
                         job.contains_visible_frame |= processed_visible_frame;
-                        if num_bytes != job.input.len() {
-                            job.input = (&job.input[num_bytes..]).to_vec();
+                        job.input_offset += num_bytes;
+                        if job.input_offset != job.input.len() {
                             (*self.work_queue.lock().unwrap()).push_front(job);
                         } else {
                             if job.get_drain() != DrainMode::NoDrain {

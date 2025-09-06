@@ -54,6 +54,7 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
+use crate::CryptoInfo;
 use crate::Rect;
 use crate::Resolution;
 
@@ -1266,17 +1267,22 @@ where
         &mut self,
         timestamp: u64,
         bitstream: &[u8],
+        bitstream_offset: usize,
         _codec_specific_data: bool,
+        _crypto_info: &Option<CryptoInfo>,
+        _key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> Result<(usize, bool), DecodeError> {
+        let bitstream = &bitstream[bitstream_offset..];
         let mut processed_visible_frame = false;
 
         self.wait_for_drc_flush()?;
 
         let mut cursor = Cursor::new(bitstream);
         let nalu = Nalu::next(&mut cursor);
+        let mut consumed_bytes = cursor.position() as usize;
         let nalu = if nalu.is_ok() {
             nalu.unwrap()
         } else if nalu.as_ref().err().unwrap() == "No NAL found" {
@@ -1331,8 +1337,6 @@ where
             }
         }
 
-        let nalu_len = nalu.offset + nalu.size;
-
         match &mut self.decoding_state {
             // Process parameter sets, but skip input until we get information
             // from the stream.
@@ -1350,7 +1354,7 @@ where
             }
         }
 
-        Ok((nalu_len, processed_visible_frame))
+        Ok((consumed_bytes, processed_visible_frame))
     }
 
     fn queue_empty_frame(&mut self, timestamp: u64) {

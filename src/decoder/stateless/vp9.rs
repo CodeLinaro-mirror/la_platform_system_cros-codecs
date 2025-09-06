@@ -36,6 +36,7 @@ use crate::decoder::BlockingMode;
 use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
+use crate::CryptoInfo;
 use crate::Resolution;
 
 /// Stateless backend methods specific to VP9.
@@ -243,11 +244,15 @@ where
         &mut self,
         timestamp: u64,
         bitstream: &[u8],
+        bitstream_offset: usize,
         codec_specific_data: bool,
+        _crypto_info: &Option<CryptoInfo>,
+        _key_handle: &Vec<u8>,
         alloc_cb: &mut dyn FnMut() -> Option<
             <<B as StatelessDecoderBackend>::Handle as DecodedHandle>::Frame,
         >,
     ) -> Result<(usize, bool), DecodeError> {
+        let bitstream = &bitstream[bitstream_offset..];
         let mut processed_visible_frame = false;
 
         if codec_specific_data {

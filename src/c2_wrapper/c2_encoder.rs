@@ -48,6 +48,7 @@ use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
 use crate::EncodedFormat;
+use crate::EncryptionScheme;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -306,6 +307,7 @@ where
             transfer: Default::default(),
             matrix: Default::default(),
             linear: true,
+            encryption_scheme: EncryptionScheme::Unencrypted,
         });
 
         #[cfg(feature = "ubc")]
@@ -374,9 +376,16 @@ where
         while *self.state.0.lock().unwrap() == C2State::C2Running {
             let mut events = [EpollEvent::empty()];
             // We need an actual timeout because the encoder is poll based rather than async.
-            let _ = epoll_fd
-                .wait(&mut events, EpollTimeout::try_from(Duration::from_millis(10)).unwrap())
-                .expect("Epoll wait failed");
+            loop {
+                match epoll_fd
+                    .wait(&mut events, EpollTimeout::try_from(Duration::from_millis(10)).unwrap())
+                {
+                    Ok(_) => break,
+                    Err(EINTR) => continue,
+                    Err(e) => panic!("{}", e),
+                }
+            }
+
             if events == [EpollEvent::new(EpollFlags::EPOLLIN, 1)] {
                 // We can wake up from the timeout too. If we try to read the EventFD after waking
                 // up from a timeout instead of a real event, we'll just block, so only call read()
