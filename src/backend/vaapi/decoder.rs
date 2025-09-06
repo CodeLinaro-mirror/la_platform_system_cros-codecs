@@ -293,6 +293,7 @@ impl<V: VideoFrame> VaapiBackend<V> {
     pub(crate) fn new_sequence<StreamData>(
         &mut self,
         stream_params: &StreamData,
+        encryption_scheme: EncryptionScheme,
     ) -> StatelessBackendResult<()>
     where
         for<'a> &'a StreamData: VaStreamInfo,

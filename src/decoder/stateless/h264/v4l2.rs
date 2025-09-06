@@ -48,6 +48,7 @@ use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
 use crate::DecodedFormat;
+use crate::EncryptionScheme;
 use crate::Fourcc;
 use crate::MatrixCoefficients;
 use crate::Rect;
@@ -104,8 +105,12 @@ impl<V: VideoFrame> StatelessDecoderBackendPicture<H264> for V4l2StatelessDecode
 }
 
 impl<V: VideoFrame> StatelessH264DecoderBackend for V4l2StatelessDecoderBackend<V> {
-    fn new_sequence(&mut self, sps: &Rc<Sps>) -> StatelessBackendResult<()> {
-        self.new_sequence(sps, Fourcc::from(b"S264"))
+    fn new_sequence(
+        &mut self,
+        sps: &Rc<Sps>,
+        encryption_scheme: EncryptionScheme,
+    ) -> StatelessBackendResult<()> {
+        self.new_sequence(sps, Fourcc::from(b"S264"), encryption_scheme)
     }
 
     fn new_picture(

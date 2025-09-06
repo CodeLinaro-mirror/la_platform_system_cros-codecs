@@ -38,6 +38,7 @@ use crate::decoder::BlockingMode;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::EncryptionScheme;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -522,8 +523,12 @@ impl<V: VideoFrame> StatelessDecoderBackendPicture<Av1> for VaapiBackend<V> {
 }
 
 impl<V: VideoFrame> StatelessAV1DecoderBackend for VaapiBackend<V> {
-    fn change_stream_info(&mut self, stream_info: &StreamInfo) -> StatelessBackendResult<()> {
-        self.new_sequence(stream_info)
+    fn change_stream_info(
+        &mut self,
+        stream_info: &StreamInfo,
+        encryption_scheme: EncryptionScheme,
+    ) -> StatelessBackendResult<()> {
+        self.new_sequence(stream_info, encryption_scheme)
     }
 
     fn new_picture(

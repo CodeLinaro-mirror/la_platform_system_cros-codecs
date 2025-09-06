@@ -55,6 +55,7 @@ use crate::decoder::DecodedHandle;
 use crate::decoder::DecoderEvent;
 use crate::decoder::StreamInfo;
 use crate::CryptoInfo;
+use crate::EncryptionScheme;
 use crate::Rect;
 use crate::Resolution;
 
@@ -83,7 +84,11 @@ pub trait StatelessH264DecoderBackend:
     StatelessDecoderBackend + StatelessDecoderBackendPicture<H264>
 {
     /// Called when a new SPS is parsed.
-    fn new_sequence(&mut self, sps: &Rc<Sps>) -> StatelessBackendResult<()>;
+    fn new_sequence(
+        &mut self,
+        sps: &Rc<Sps>,
+        encryption_scheme: EncryptionScheme,
+    ) -> StatelessBackendResult<()>;
 
     /// Called when the decoder determines that a frame or field was found.
     fn new_picture(
@@ -861,7 +866,7 @@ where
         if Self::negotiation_possible(sps, &self.codec.negotiation_info) {
             // Make sure all the frames we decoded so far are in the ready queue.
             self.drain()?;
-            self.backend.new_sequence(sps)?;
+            self.backend.new_sequence(sps, EncryptionScheme::Unencrypted)?;
             self.await_format_change(sps.clone());
         }
 

@@ -713,9 +713,9 @@ pub struct EncryptionPattern {
 #[derive(Debug, Default, Copy, Clone, PartialEq)]
 pub struct EncryptionSubsample {
     /// Count of clear bytes.
-    pub clear_bytes: u32,
+    pub clear_bytes: usize,
     /// Count of encrypted bytes.
-    pub encrypted_bytes: u32,
+    pub encrypted_bytes: usize,
 }
 
 /// Encryption information needed to decrypt a secure stream.
