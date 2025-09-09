@@ -19,6 +19,8 @@ pub struct Shader {
 
 impl Shader {
     pub fn new(device: Arc<Device>, spv_words: &[u32]) -> Result<Self, VulkanError> {
+        // SAFETY: The spv_words should be pre-compiled by glslc and are provided
+        // accordingly during image processor initialization.
         let module = unsafe { ShaderModule::from_words(device.clone(), spv_words) }
             .map_err(VulkanError::ShaderCreationError)?;
         Ok(Shader { module })
