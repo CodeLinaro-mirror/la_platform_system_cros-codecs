@@ -308,6 +308,8 @@ pub struct H264DecoderState<H: DecodedHandle, P> {
     parser: Parser,
     /// Keeps track of the last stream parameters seen for negotiation purposes.
     negotiation_info: NegotiationInfo,
+    /// Keeps track of the last encryption scheme seen for negotiation purposes.
+    encryption_scheme: EncryptionScheme,
 
     /// The decoded picture buffer.
     dpb: Dpb<H>,
@@ -332,6 +334,7 @@ where
         H264DecoderState {
             parser: Default::default(),
             negotiation_info: Default::default(),
+            encryption_scheme: EncryptionScheme::Unencrypted,
             dpb: Default::default(),
             prev_ref_pic_info: Default::default(),
             prev_pic_info: Default::default(),
@@ -885,17 +888,32 @@ where
     B: StatelessH264DecoderBackend,
     B::Handle: Clone,
 {
-    fn negotiation_possible(sps: &Sps, old_negotiation_info: &NegotiationInfo) -> bool {
+    fn negotiation_possible(
+        sps: &Sps,
+        old_negotiation_info: &NegotiationInfo,
+        encryption_scheme: EncryptionScheme,
+        old_encryption_scheme: EncryptionScheme,
+    ) -> bool {
         let negotiation_info = NegotiationInfo::from(sps);
-        *old_negotiation_info != negotiation_info
+        *old_negotiation_info != negotiation_info || encryption_scheme != old_encryption_scheme
     }
 
-    fn renegotiate_if_needed(&mut self, sps: &Rc<Sps>) -> anyhow::Result<()> {
-        if Self::negotiation_possible(sps, &self.codec.negotiation_info) {
+    fn renegotiate_if_needed(
+        &mut self,
+        sps: &Rc<Sps>,
+        encryption_scheme: EncryptionScheme,
+    ) -> anyhow::Result<()> {
+        if Self::negotiation_possible(
+            sps,
+            &self.codec.negotiation_info,
+            encryption_scheme,
+            self.codec.encryption_scheme,
+        ) {
             // Make sure all the frames we decoded so far are in the ready queue.
             self.drain()?;
-            self.backend.new_sequence(sps, EncryptionScheme::Unencrypted)?;
+            self.backend.new_sequence(sps, encryption_scheme)?;
             self.await_format_change(sps.clone());
+            self.codec.encryption_scheme = encryption_scheme;
         }
 
         Ok(())
@@ -1093,7 +1111,7 @@ where
         );
 
         // A picture's SPS may require negociation.
-        self.renegotiate_if_needed(&pps.sps)?;
+        self.renegotiate_if_needed(&pps.sps, self.codec.encryption_scheme)?;
         if let DecodingState::AwaitingFormat(_) = &self.decoding_state {
             return Err(DecodeError::CheckEvents);
         }
@@ -1195,7 +1213,12 @@ where
 
         // Make sure that no negotiation is possible mid-picture. How could it?
         // We'd lose the context with the previous slices on it.
-        if Self::negotiation_possible(&cur_pic.pps.sps, &self.codec.negotiation_info) {
+        if Self::negotiation_possible(
+            &cur_pic.pps.sps,
+            &self.codec.negotiation_info,
+            self.codec.encryption_scheme,
+            self.codec.encryption_scheme,
+        ) {
             anyhow::bail!("invalid stream: inter-frame renegotiation requested");
         }
 
@@ -1335,13 +1358,16 @@ where
         let mut processed_visible_frame = false;
 
         // TODO(b/443836904): Remove this relative encrypted range.
-        let relative_encrypted_ranges = crypto_info
+        let (relative_encrypted_ranges, encryption_scheme) = crypto_info
             .as_ref()
             .map(|crypto_info| {
-                utils::relative_encrypted_ranges(
-                    &crypto_info.subsamples,
-                    bitstream_offset,
-                    bitstream.len(),
+                (
+                    utils::relative_encrypted_ranges(
+                        &crypto_info.subsamples,
+                        bitstream_offset,
+                        bitstream.len(),
+                    ),
+                    crypto_info.scheme,
                 )
             })
             .unwrap_or_default();
@@ -1375,8 +1401,12 @@ where
                 .map_err(|err| DecodeError::ParseFrameError(err))?
                 .clone();
 
-            if Self::negotiation_possible(&sps, &self.codec.negotiation_info)
-                && matches!(self.decoding_state, DecodingState::Decoding)
+            if Self::negotiation_possible(
+                &sps,
+                &self.codec.negotiation_info,
+                encryption_scheme,
+                self.codec.encryption_scheme,
+            ) && matches!(self.decoding_state, DecodingState::Decoding)
             {
                 // DRC occurs when an SPS packet is received that indicates an IDR,
                 // the format is different, and the decoder is already decoding frames.
@@ -1389,7 +1419,7 @@ where
 
             if matches!(self.decoding_state, DecodingState::AwaitingStreamInfo) {
                 // If more SPS come along we will renegotiate in begin_picture().
-                self.renegotiate_if_needed(&sps)?;
+                self.renegotiate_if_needed(&sps, encryption_scheme)?;
             } else if matches!(self.decoding_state, DecodingState::Reset) {
                 // We can resume decoding since the decoding parameters have not changed.
                 self.decoding_state = DecodingState::Decoding;
