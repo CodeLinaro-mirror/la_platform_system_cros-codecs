@@ -1,5 +1,3 @@
-use crate::vulkan::{VulkanError, DEFAULT_LIBRARY_PATH};
-
 use log::debug;
 use std::path::Path;
 use std::sync::Arc;
@@ -9,22 +7,47 @@ use vulkano::{
     device::{Device, DeviceCreateInfo, DeviceExtensions, Queue, QueueCreateInfo, QueueFlags},
     instance::{Instance, InstanceCreateInfo, InstanceExtensions},
     library::{DynamicLibraryLoader, VulkanLibrary},
+    shader::{EntryPoint, ShaderModule},
 };
 
+use crate::vulkan::{shaders, VulkanError, DEFAULT_LIBRARY_PATH};
+use crate::DecodedFormat;
+
+pub struct Shader {
+    module: Arc<ShaderModule>,
+}
+
+impl Shader {
+    pub fn new(device: Arc<Device>, spv_words: &[u32]) -> Result<Self, VulkanError> {
+        let module = unsafe { ShaderModule::from_words(device.clone(), spv_words) }
+            .map_err(VulkanError::ShaderCreationError)?;
+        Ok(Shader { module })
+    }
+
+    pub fn entry_point(&self) -> EntryPoint<'_> {
+        self.module.entry_point("main").unwrap()
+    }
+}
+
 pub struct ImageProcessor {
-    #[allow(dead_code)]
     instance: Arc<Instance>,
-    pub device: Arc<Device>,
-    pub queue: Arc<Queue>,
+    device: Arc<Device>,
+    queue: Arc<Queue>,
 }
 
 impl ImageProcessor {
-    pub fn new(instance: Arc<Instance>) -> Result<ImageProcessor, VulkanError> {
+    pub fn new(format: DecodedFormat) -> Result<ImageProcessor, VulkanError> {
+        let instance = Self::initialize_vulkan_instance()?;
         let (device, queue) = Self::create_logical_device_and_queue(&instance)?;
+        // TODO(b/424174812): Add support for MT2T.
+        if format != DecodedFormat::MM21 {
+            return Err(VulkanError::UnsupportedFormat(format!("{:?}", format)));
+        }
+        let (_vert_shader, _frag_shader) = Self::load_shaders(device.clone(), format)?;
         Ok(ImageProcessor { instance, device, queue })
     }
 
-    pub fn initialize_vulkan_instance() -> Result<Arc<Instance>, VulkanError> {
+    fn initialize_vulkan_instance() -> Result<Arc<Instance>, VulkanError> {
         let library = {
             // SAFETY: "libvulkan.so" is the default Vulkan library path on Android.
             let loader = unsafe { DynamicLibraryLoader::new(Path::new(DEFAULT_LIBRARY_PATH))? };
@@ -49,33 +72,6 @@ impl ImageProcessor {
 
         debug!("Created Vulkan instance with api version {}.", instance.api_version());
         Ok(instance)
-    }
-
-    fn select_physical_device(
-        instance: &Arc<Instance>,
-    ) -> Result<(Arc<PhysicalDevice>, u32), VulkanError> {
-        instance
-            .enumerate_physical_devices()
-            .map_err(VulkanError::DeviceEnumeration)?
-            .filter_map(|p| {
-                // Find a queue family that supports graphics operations.
-                p.queue_family_properties()
-                    .iter()
-                    .position(|q| q.queue_flags.contains(QueueFlags::GRAPHICS))
-                    .map(|i| (p, i as u32))
-            })
-            .min_by_key(|(p, _)| {
-                // Score devices by type, preferring discrete GPUs.
-                match p.properties().device_type {
-                    PhysicalDeviceType::DiscreteGpu => 0,
-                    PhysicalDeviceType::IntegratedGpu => 1,
-                    PhysicalDeviceType::VirtualGpu => 2,
-                    PhysicalDeviceType::Cpu => 3,
-                    PhysicalDeviceType::Other => 4,
-                    _ => 5,
-                }
-            })
-            .ok_or(VulkanError::NoPhysicalDeviceFound)
     }
 
     fn create_logical_device_and_queue(
@@ -115,6 +111,47 @@ impl ImageProcessor {
         let queue = queue_iterator.next().ok_or(VulkanError::QueueCreationError)?;
         Ok((device, queue))
     }
+
+    fn select_physical_device(
+        instance: &Arc<Instance>,
+    ) -> Result<(Arc<PhysicalDevice>, u32), VulkanError> {
+        instance
+            .enumerate_physical_devices()
+            .map_err(VulkanError::DeviceEnumeration)?
+            .filter_map(|p| {
+                // Find a queue family that supports graphics operations.
+                p.queue_family_properties()
+                    .iter()
+                    .position(|q| q.queue_flags.contains(QueueFlags::GRAPHICS))
+                    .map(|i| (p, i as u32))
+            })
+            .min_by_key(|(p, _)| {
+                // Score devices by type, preferring discrete GPUs.
+                match p.properties().device_type {
+                    PhysicalDeviceType::DiscreteGpu => 0,
+                    PhysicalDeviceType::IntegratedGpu => 1,
+                    PhysicalDeviceType::VirtualGpu => 2,
+                    PhysicalDeviceType::Cpu => 3,
+                    PhysicalDeviceType::Other => 4,
+                    _ => 5,
+                }
+            })
+            .ok_or(VulkanError::NoPhysicalDeviceFound)
+    }
+
+    fn load_shaders(
+        device: Arc<Device>,
+        format: DecodedFormat,
+    ) -> Result<(Shader, Shader), VulkanError> {
+        match format {
+            DecodedFormat::MM21 => {
+                let mm21_vert = Shader::new(device.clone(), shaders::MM21SHADERVERT_SPV)?;
+                let mm21_frag = Shader::new(device.clone(), shaders::MM21SHADERFRAG_SPV)?;
+                Ok((mm21_vert, mm21_frag))
+            }
+            _ => Err(VulkanError::UnsupportedFormat(format!("{:?}", format))),
+        }
+    }
 }
 
 // Device tests require Vulkan to be available.
@@ -122,27 +159,13 @@ impl ImageProcessor {
 mod tests {
     use super::*;
 
-    // Helper function to initialize Vulkan instance for tests,
-    // returning None if the Vulkan library is not available on device.
-    fn try_initialize_vulkan_instance_for_test() -> Option<Arc<Instance>> {
-        match ImageProcessor::initialize_vulkan_instance() {
-            Ok(inst) => Some(inst),
-            Err(VulkanError::LibraryLoading(_)) => {
-                println!("Skipping test: Vulkan library not available.");
-                None
-            }
-            Err(e) => {
-                panic!("Failed to initialize Vulkan Instance: {:?}", e);
-            }
-        }
-    }
-
     #[test]
     fn image_processor_initialization() {
-        let Some(instance) = try_initialize_vulkan_instance_for_test() else {
-            return; // Test skipped
-        };
-        let result = ImageProcessor::new(instance);
+        let result = ImageProcessor::new(DecodedFormat::MM21);
+        if let Err(VulkanError::LibraryLoading(_)) = &result {
+            println!("Skipping test: Vulkan library not available.");
+            return;
+        }
         assert!(result.is_ok(), "Failed to create ImageProcessor: {:?}.", result.err());
     }
 }
