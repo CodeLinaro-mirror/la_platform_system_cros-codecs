@@ -30,17 +30,14 @@ impl LeakyBucket {
     }
 
     pub fn get_frame_budget(&self) -> u64 {
-        (self.bit_capacity - self.fullness) / self.frame_capacity
+        (self.bit_capacity - self.fullness.min(self.bit_capacity)) / self.frame_capacity
     }
 
     pub fn process_frame(&mut self, frame_len: u64) {
         self.fullness += frame_len as u64 * 8;
-        if self.fullness > self.target_bits_per_frame {
-            self.fullness -= self.target_bits_per_frame;
-        } else {
-            self.fullness = 0;
-        }
-        self.fullness =
-            self.fullness.min(self.bit_capacity - (self.min_frame_size * self.frame_capacity));
+        self.fullness -= self.target_bits_per_frame.min(self.fullness);
+        self.fullness = self.fullness.min(
+            self.bit_capacity - (self.min_frame_size * self.frame_capacity).min(self.bit_capacity),
+        );
     }
 }
