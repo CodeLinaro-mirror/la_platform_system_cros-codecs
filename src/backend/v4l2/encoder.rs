@@ -69,8 +69,6 @@ use crate::encoder::EncodeError;
 use crate::encoder::FrameMetadata;
 use crate::encoder::RateControl;
 use crate::encoder::Tunings;
-use crate::utils::DmabufFrame;
-use crate::utils::UserPtrFrame;
 use crate::video_frame::V4l2VideoFrame;
 use crate::video_frame::VideoFrame;
 use crate::Fourcc;
@@ -226,10 +224,6 @@ pub trait OutputBufferHandle {
 
 pub trait AlwaysEntireBufferUsed {}
 
-impl AlwaysEntireBufferUsed for UserPtrFrame {}
-
-impl AlwaysEntireBufferUsed for DmabufFrame {}
-
 impl<V: VideoFrame> AlwaysEntireBufferUsed for V4l2VideoFrame<V> {}
 
 impl<T> OutputBufferHandle for T
@@ -250,59 +244,6 @@ where
         buffer.queue_with_handles(self, &bytes_used).unwrap();
         Ok(())
     }
-}
-
-impl BufferHandles for UserPtrFrame {
-    type SupportedMemoryType = v4l2r::memory::MemoryType;
-
-    fn fill_v4l2_plane(&self, index: usize, plane: &mut v4l2r::bindings::v4l2_plane) {
-        let plane_layout = &self.layout.planes[index];
-
-        plane.m.userptr = self.buffers[plane_layout.buffer_index] as _;
-        plane.data_offset = plane_layout.offset as _;
-        plane.length = self.mem_layout.size() as _;
-    }
-
-    fn len(&self) -> usize {
-        self.layout.planes.len()
-    }
-}
-
-impl PrimitiveBufferHandles for UserPtrFrame {
-    type HandleType = UserPtrHandle<[u8; 0]>;
-    const MEMORY_TYPE: Self::SupportedMemoryType = v4l2r::memory::MemoryType::UserPtr;
-}
-
-// SAFETY: Access to the frame is read only
-unsafe impl Send for UserPtrFrame {}
-
-// SAFETY: Access to the frame is read only
-unsafe impl Sync for UserPtrFrame {}
-
-impl BufferHandles for DmabufFrame {
-    type SupportedMemoryType = v4l2r::memory::MemoryType;
-
-    fn fill_v4l2_plane(&self, index: usize, plane: &mut v4l2r::bindings::v4l2_plane) {
-        let plane_layout = &self.layout.planes[index];
-        let fd = &self.fds[plane_layout.buffer_index];
-
-        plane.m.fd = fd.as_raw_fd();
-        plane.data_offset = plane_layout.offset as u32;
-        plane.length = fstat(fd.as_raw_fd()).map(|stat| stat.st_size as u32).unwrap_or(0);
-
-        if plane.length == 0 {
-            log::warn!("Failed to fstat proper plane size index={index}");
-        }
-    }
-
-    fn len(&self) -> usize {
-        self.layout.planes.len()
-    }
-}
-
-impl PrimitiveBufferHandles for DmabufFrame {
-    type HandleType = DmaBufHandle<std::fs::File>;
-    const MEMORY_TYPE: Self::SupportedMemoryType = v4l2r::memory::MemoryType::DmaBuf;
 }
 
 /// Encoder's coded specific trait enabling setting codec specific tunings
@@ -1247,130 +1188,6 @@ pub(crate) mod tests {
         let format: v4l2r::Format = encoder.backend().output_format().unwrap();
         let layout = v4l2_format_to_frame_layout(&format);
         let mut frame_producer = TestMmapFrameGenerator::new(frame_count, layout);
-
-        simple_encode_loop(&mut encoder, &mut frame_producer, coded_consumer).expect("encode loop");
-    }
-
-    /// Helper struct. Procedurally generate NV12 or NM12 frames for test purposes.
-    pub struct TestDmabufFrameGenerator {
-        counter: u64,
-        max_count: u64,
-        coded_size: Resolution,
-        visible_size: Resolution,
-        gbm: Arc<gbm::Device<GbmDevice>>,
-    }
-
-    impl TestDmabufFrameGenerator {
-        pub fn new(
-            max_count: u64,
-            coded_size: Resolution,
-            visible_size: Resolution,
-            gbm: Arc<gbm::Device<GbmDevice>>,
-        ) -> Self {
-            Self { counter: 0, max_count, coded_size, visible_size, gbm }
-        }
-    }
-
-    impl Iterator for TestDmabufFrameGenerator {
-        type Item = (FrameMetadata, DmabufFrame);
-
-        fn next(&mut self) -> Option<Self::Item> {
-            if self.counter > self.max_count {
-                return None;
-            }
-
-            self.counter += 1;
-
-            let bo = self
-                .gbm
-                .create_buffer_object::<()>(
-                    self.coded_size.width,
-                    self.coded_size.height,
-                    gbm::Format::Nv12,
-                    GBM_BO_USE_HW_VIDEO_ENCODER,
-                )
-                .expect("create bo");
-
-            let plane_count = bo.plane_count().unwrap() as i32;
-            let fourcc = bo.format().unwrap();
-
-            if plane_count > 2 {
-                // NOTE: NV12 should be at most 2 plane.
-                panic!("Unsupported plane count for bo");
-            }
-
-            let mut fds: Vec<OwnedFd> = Vec::new();
-            let mut inodes: Vec<u64> = Vec::new();
-            let mut planes = Vec::new();
-
-            for plane in 0..(bo.plane_count().unwrap() as i32) {
-                let fd = bo.fd_for_plane(plane).unwrap();
-                let stat = fstat(fd.as_raw_fd()).unwrap();
-                let offset = bo.offset(plane as _).unwrap() as usize;
-                let stride = bo.stride_for_plane(plane as _).unwrap() as usize;
-                let buffer_index;
-
-                // Deduplicate fds
-                if let Some((index, _)) =
-                    inodes.iter().enumerate().find(|(_, s)| **s == stat.st_ino)
-                {
-                    buffer_index = index;
-                } else {
-                    buffer_index = fds.len();
-                    fds.push(fd);
-                    inodes.push(stat.st_ino);
-                }
-
-                planes.push(crate::PlaneLayout { buffer_index, offset, stride })
-            }
-
-            let layout = FrameLayout {
-                format: (Fourcc::from(fourcc as u32), 0),
-                size: self.visible_size,
-                planes,
-            };
-            dbg!(&layout);
-
-            let meta = FrameMetadata {
-                timestamp: self.counter,
-                layout: layout.clone(),
-                force_sync_frame: false,
-            };
-
-            let frame = DmabufFrame { fds, layout };
-
-            Some((meta, frame))
-        }
-    }
-
-    pub fn perform_v4l2_encoder_dmabuf_test<Codec>(
-        coded_size: Resolution,
-        visible_size: Resolution,
-        frame_count: u64,
-        gbm: Arc<gbm::Device<GbmDevice>>,
-        mut encoder: StatefulEncoder<DmabufFrame, V4L2Backend<DmabufFrame, BoPoolAllocator, Codec>>,
-        coded_consumer: impl FnMut(CodedBitstreamBuffer),
-    ) where
-        V4L2Backend<DmabufFrame, BoPoolAllocator, Codec>: EncoderCodec,
-    {
-        let format: v4l2r::Format = encoder.backend().output_format().unwrap();
-
-        let mut frame_producer =
-            TestDmabufFrameGenerator::new(frame_count, coded_size, visible_size, gbm).map(
-                |(meta, mut frame)| {
-                    if frame.layout.format.0 == Fourcc::from(b"NV12")
-                        && frame.layout.planes.len() == 2
-                        && format.pixelformat == PixelFormat::from_fourcc(b"NV12")
-                        && format.plane_fmt.len() == 1
-                    {
-                        // Remove last NV12 plane when GBM advertises 2 plaens and V4L2 expects a
-                        // single frame.
-                        frame.layout.planes.pop();
-                    }
-
-                    (meta, frame)
-                },
-            );
 
         simple_encode_loop(&mut encoder, &mut frame_producer, coded_consumer).expect("encode loop");
     }

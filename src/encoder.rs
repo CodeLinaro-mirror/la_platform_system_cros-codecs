@@ -251,8 +251,6 @@ pub(crate) mod tests {
     #[cfg(feature = "v4l2")]
     use crate::encoder::FrameMetadata;
     #[cfg(feature = "v4l2")]
-    use crate::utils::UserPtrFrame;
-    #[cfg(feature = "v4l2")]
     use crate::Fourcc;
     #[cfg(feature = "v4l2")]
     use crate::FrameLayout;
@@ -376,79 +374,5 @@ pub(crate) mod tests {
                 raw[v_pos + 1] = (v >> 2) as u8;
             }
         });
-    }
-
-    #[cfg(feature = "v4l2")]
-    pub fn userptr_test_frame_generator(
-        frame_count: u64,
-        layout: FrameLayout,
-        buffer_size: usize,
-    ) -> impl Iterator<Item = (FrameMetadata, UserPtrFrame)> {
-        (0..frame_count).map(move |timestamp| {
-            let frame = UserPtrFrame::alloc(layout.clone(), buffer_size);
-
-            let t = get_test_frame_t(timestamp, frame_count);
-
-            if (frame.layout.format.0 == Fourcc::from(b"NM12")
-                || frame.layout.format.0 == Fourcc::from(b"NV12"))
-                && frame.layout.planes.len() == 2
-                && frame.buffers.len() == 2
-            {
-                // SAFETY: Slice matches the allocation
-                let y_plane = unsafe {
-                    std::slice::from_raw_parts_mut(
-                        frame.buffers[frame.layout.planes[0].buffer_index],
-                        frame.mem_layout.size(),
-                    )
-                };
-                // SAFETY: Slice matches the allocation
-                let uv_plane = unsafe {
-                    std::slice::from_raw_parts_mut(
-                        frame.buffers[frame.layout.planes[1].buffer_index],
-                        frame.mem_layout.size(),
-                    )
-                };
-
-                fill_test_frame_nm12(
-                    frame.layout.size.width as usize,
-                    frame.layout.size.height as usize,
-                    [frame.layout.planes[0].stride, frame.layout.planes[1].stride],
-                    t,
-                    y_plane,
-                    uv_plane,
-                );
-            } else if frame.layout.format.0 == Fourcc::from(b"NV12")
-                && frame.layout.planes.len() == 1
-                && frame.buffers.len() == 1
-            {
-                // SAFETY: Slice matches the allocation
-                let raw = unsafe {
-                    std::slice::from_raw_parts_mut(
-                        frame.buffers[frame.layout.planes[0].buffer_index]
-                            .add(frame.layout.planes[0].offset),
-                        frame.mem_layout.size(),
-                    )
-                };
-
-                let uv_stride = frame.layout.planes[0].stride;
-                let uv_offset = frame.layout.planes[0].stride * (frame.layout.size.height as usize);
-
-                fill_test_frame_nv12(
-                    frame.layout.size.width as usize,
-                    frame.layout.size.height as usize,
-                    [frame.layout.planes[0].stride, uv_stride],
-                    [frame.layout.planes[0].offset, uv_offset],
-                    t,
-                    raw,
-                );
-            } else {
-                panic!("Unrecognized frame layout used during test");
-            }
-
-            let meta =
-                FrameMetadata { timestamp, layout: frame.layout.clone(), force_keyframe: false };
-
-            (meta, frame)
-        })
     }
 }
