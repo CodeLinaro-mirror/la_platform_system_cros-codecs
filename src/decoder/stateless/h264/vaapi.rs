@@ -41,7 +41,9 @@ use crate::decoder::DecodedHandle;
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::CryptoInfo;
 use crate::EncryptionScheme;
+use crate::EncryptionSubsample;
 use crate::MatrixCoefficients;
 use crate::Rect;
 use crate::Resolution;
@@ -519,6 +521,9 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for VaapiBackend<V> {
         pps: &Pps,
         ref_pic_list0: &[&DpbEntry<Self::Handle>],
         ref_pic_list1: &[&DpbEntry<Self::Handle>],
+        crypto_info: &Option<CryptoInfo>,
+        key_handle: &Vec<u8>,
+        current_subsamples: &[EncryptionSubsample],
     ) -> StatelessBackendResult<()> {
         let context = &self.context;
 
@@ -541,11 +546,35 @@ impl<V: VideoFrame> StatelessH264DecoderBackend for VaapiBackend<V> {
 
         picture.add_buffer(slice_data);
 
+        self.update_encryption_params(
+            crypto_info,
+            key_handle,
+            slice.nalu.size,
+            current_subsamples,
+        )?;
+
         Ok(())
     }
 
-    fn submit_picture(&mut self, picture: Self::Picture) -> StatelessBackendResult<Self::Handle> {
-        self.process_picture::<H264>(picture)
+    fn submit_picture(
+        &mut self,
+        mut picture: Self::Picture,
+    ) -> StatelessBackendResult<Self::Handle> {
+        self.add_encryption_params_buffer(&mut picture)?;
+
+        let process_result = self.process_picture::<H264>(picture);
+
+        if process_result.is_err() && self.is_protected_session_expired() {
+            // The protected content playback fails because the protected session is dead.
+            // In Android, we cannot recover in this case.
+            // We will destroy the protected session in
+            // DetachProtectedSession() -> DestroyContext() -> DestroyProtectedSession().
+            return Err(
+                anyhow!("Protected session is dead. Cannot recover from this error.").into()
+            );
+        }
+
+        process_result
     }
 
     fn new_picture(
