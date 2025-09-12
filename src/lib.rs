@@ -22,6 +22,7 @@
 
 pub mod bitstream_utils;
 pub mod codec;
+pub mod utils;
 
 #[cfg(feature = "backend")]
 pub mod backend;
@@ -37,8 +38,6 @@ pub mod device;
 pub mod encoder;
 #[cfg(feature = "backend")]
 pub mod image_processing;
-#[cfg(feature = "backend")]
-pub mod utils;
 #[cfg(feature = "backend")]
 pub mod video_frame;
 #[cfg(feature = "vulkan")]
@@ -398,44 +397,6 @@ pub struct FrameLayout {
     pub planes: Vec<PlaneLayout>,
 }
 
-/// Build a frame memory descriptor enum that supports multiple descriptor types.
-///
-/// This is useful for the case where the frames' memory backing is not decided at compile-time.
-/// In this case, this macro can be used to list all the potential types supported at run-time, and
-/// the selected one can be built as the program is run.
-///
-/// # Example
-///
-///
-/// use cros_codecs::multiple_desc_type;
-/// use cros_codecs::utils::DmabufFrame;
-///
-/// /// Frames' memory can be provided either by the backend, or via PRIME DMABUF handles.
-/// multiple_desc_type! {
-///     enum OwnedOrDmaDescriptor {
-///         Owned(()),
-///         Dmabuf(DmabufFrame),
-///     }
-/// }
-///
-#[macro_export]
-macro_rules! multiple_desc_type {
-    (enum $s:ident { $($v:ident($t:ty),)* } ) => {
-        pub enum $s {
-            $($v($t),)*
-        }
-
-        #[cfg(feature = "vaapi")]
-        impl libva::SurfaceMemoryDescriptor for $s {
-            fn add_attrs(&mut self, attrs: &mut Vec<libva::VASurfaceAttrib>) -> Option<Box<dyn std::any::Any>> {
-                match self {
-                    $($s::$v(desc) => desc.add_attrs(attrs),)*
-                }
-            }
-        }
-    }
-}
-
 pub fn get_format_bit_depth(format: DecodedFormat) -> usize {
     match format {
         DecodedFormat::MM21
@@ -679,6 +640,12 @@ pub enum EncryptionScheme {
     AesCbc = 1,
     /// Advanced Encryption Standard (AES) with Counter (CTR) mode.
     AesCtr = 2,
+}
+
+impl EncryptionScheme {
+    pub fn is_encrypted(&self) -> bool {
+        *self != Self::Unencrypted
+    }
 }
 
 impl From<u32> for EncryptionScheme {
