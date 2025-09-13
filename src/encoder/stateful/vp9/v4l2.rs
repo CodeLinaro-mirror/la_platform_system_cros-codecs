@@ -131,7 +131,6 @@ mod tests {
     use v4l2r::device::DeviceConfig;
 
     use crate::backend::v4l2::encoder::find_device_with_capture;
-    use crate::backend::v4l2::encoder::tests::perform_v4l2_encoder_dmabuf_test;
     use crate::backend::v4l2::encoder::tests::perform_v4l2_encoder_mmap_test;
     use crate::backend::v4l2::encoder::tests::BoPoolAllocator;
     use crate::backend::v4l2::encoder::tests::GbmDevice;
@@ -142,7 +141,6 @@ mod tests {
     use crate::encoder::simple_encode_loop;
     use crate::encoder::tests::userptr_test_frame_generator;
     use crate::encoder::RateControl;
-    use crate::utils::DmabufFrame;
     use crate::Resolution;
 
     #[ignore]
@@ -258,78 +256,6 @@ mod tests {
         if write_to_file {
             use std::io::Write;
             let mut out = std::fs::File::create("test_v4l2_encoder_mmap.vp9.ivf").unwrap();
-            out.write_all(&bitstream).unwrap();
-            out.flush().unwrap();
-        }
-    }
-
-    #[ignore]
-    // Ignore this test by default as it requires v4l2m2m-compatible hardware.
-    #[test]
-    fn test_v4l2_encoder_dmabuf() {
-        const VISIBLE_SIZE: Resolution = Resolution { width: 500, height: 500 };
-        const CODED_SIZE: Resolution = Resolution { width: 512, height: 512 };
-        const FRAME_COUNT: u64 = 100;
-
-        let _ = env_logger::try_init();
-
-        let device = find_device_with_capture(PIXEL_FORMAT_VP9).expect("no VP9 encoder found");
-        let device = Device::open(&device, DeviceConfig::new().non_blocking_dqbuf()).expect("open");
-        let device = Arc::new(device);
-
-        let gbm = GbmDevice::open(PathBuf::from("/dev/dri/renderD128"))
-            .and_then(gbm::Device::new)
-            .expect("failed to create GBM device");
-
-        let gbm = Arc::new(gbm);
-
-        let encoder = V4L2StatefulVP9Encoder::<DmabufFrame, _>::new(
-            device.clone(),
-            BoPoolAllocator::new(gbm.clone()),
-            EncoderConfig { resolution: VISIBLE_SIZE, ..Default::default() },
-            Fourcc::from(b"NV12"),
-            CODED_SIZE,
-            Tunings {
-                framerate: 30,
-                rate_control: RateControl::ConstantBitrate(400_000),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-        let mut bitstream = Vec::new();
-
-        let file_header = IvfFileHeader::new(
-            IvfFileHeader::CODEC_VP9,
-            VISIBLE_SIZE.width as u16,
-            VISIBLE_SIZE.height as u16,
-            30,
-            FRAME_COUNT as u32,
-        );
-
-        file_header.writo_into(&mut bitstream).unwrap();
-
-        perform_v4l2_encoder_dmabuf_test(
-            CODED_SIZE,
-            VISIBLE_SIZE,
-            FRAME_COUNT,
-            gbm,
-            encoder,
-            |coded| {
-                let header = IvfFrameHeader {
-                    timestamp: coded.metadata.timestamp,
-                    frame_size: coded.bitstream.len() as u32,
-                };
-
-                header.writo_into(&mut bitstream).unwrap();
-                bitstream.extend(coded.bitstream);
-            },
-        );
-
-        let write_to_file = std::option_env!("CROS_CODECS_TEST_WRITE_TO_FILE") == Some("true");
-        if write_to_file {
-            use std::io::Write;
-            let mut out = std::fs::File::create("test_v4l2_encoder_dmabuf.vp9.ivf").unwrap();
             out.write_all(&bitstream).unwrap();
             out.flush().unwrap();
         }

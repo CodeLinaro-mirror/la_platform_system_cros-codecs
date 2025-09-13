@@ -44,6 +44,7 @@ use crate::device::v4l2::stateless::controls::av1::V4l2CtrlAv1TileGroupEntryPara
 use crate::video_frame::VideoFrame;
 use crate::ColorPrimaries;
 use crate::ColorRange;
+use crate::CryptoInfo;
 use crate::DecodedFormat;
 use crate::EncryptionScheme;
 use crate::Fourcc;
@@ -161,6 +162,9 @@ impl<V: VideoFrame> StatelessAV1DecoderBackend for V4l2StatelessDecoderBackend<V
         reference_frames: &[Option<Self::Handle>; NUM_REF_FRAMES],
         // TODO(b/438506911): I don't think this is right.
         _film_grain_frame: &Option<Self::Picture>,
+        _: &Option<CryptoInfo>,
+        _: &Vec<u8>,
+        _: usize,
     ) -> StatelessBackendResult<()> {
         let mut picture = picture.borrow_mut();
         let mut reference_pictures = Vec::<Rc<RefCell<V4l2Picture<V>>>>::new();

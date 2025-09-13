@@ -13,12 +13,12 @@ use libva::Display;
 use libva::VAConfigAttrib;
 use libva::VAConfigAttribType;
 
-use crate::utils::DmabufFrame;
-use crate::utils::UserPtrFrame;
 use crate::DecodedFormat;
 
 pub mod decoder;
 pub mod encoder;
+#[cfg(feature = "intel-protected-content")]
+mod protected_session_manager;
 pub mod surface_pool;
 
 #[allow(dead_code)]
@@ -155,116 +155,6 @@ impl TryFrom<&libva::VAImageFormat> for DecodedFormat {
             libva::VA_FOURCC_Y410 => Ok(DecodedFormat::I410),
             libva::VA_FOURCC_Y412 => Ok(DecodedFormat::I412),
             _ => Err(anyhow!("Unsupported format")),
-        }
-    }
-}
-
-impl libva::ExternalBufferDescriptor for UserPtrFrame {
-    const MEMORY_TYPE: libva::MemoryType = libva::MemoryType::UserPtr;
-    type DescriptorAttribute = libva::VASurfaceAttribExternalBuffers;
-
-    fn va_surface_attribute(&mut self) -> Self::DescriptorAttribute {
-        let pitches = self
-            .layout
-            .planes
-            .iter()
-            .map(|p| p.stride as u32)
-            .chain(std::iter::repeat(0))
-            .take(4)
-            .collect::<Vec<_>>()
-            .try_into()
-            .unwrap();
-        let offsets = self
-            .layout
-            .planes
-            .iter()
-            .map(|p| p.offset as u32)
-            .chain(std::iter::repeat(0))
-            .take(4)
-            .collect::<Vec<_>>()
-            .try_into()
-            .unwrap();
-
-        libva::VASurfaceAttribExternalBuffers {
-            pixel_format: self.layout.format.0.into(),
-            width: self.layout.size.width,
-            height: self.layout.size.height,
-            data_size: self.mem_layout.size() as u32,
-            num_planes: self.layout.planes.len() as u32,
-            pitches,
-            offsets,
-            buffers: self.buffers.as_mut_ptr() as *mut _,
-            num_buffers: self.buffers.len() as u32,
-            flags: 0,
-            private_data: std::ptr::null_mut(),
-        }
-    }
-}
-
-impl libva::ExternalBufferDescriptor for DmabufFrame {
-    const MEMORY_TYPE: libva::MemoryType = libva::MemoryType::DrmPrime2;
-    type DescriptorAttribute = libva::VADRMPRIMESurfaceDescriptor;
-
-    fn va_surface_attribute(&mut self) -> Self::DescriptorAttribute {
-        let objects = self
-            .fds
-            .iter()
-            .map(|fd| libva::VADRMPRIMESurfaceDescriptorObject {
-                fd: fd.as_raw_fd(),
-                size: nix::sys::stat::fstat(fd.as_raw_fd())
-                    .map(|stat| stat.st_size as u32)
-                    // If we don't have the information about the plane fd size, fallback to 0.
-                    // Libva seems to be *sometimes* "happy" with zero.
-                    .unwrap_or(0),
-                // TODO should the descriptor be moved to individual objects?
-                drm_format_modifier: self.layout.format.1,
-            })
-            .chain(std::iter::repeat(Default::default()))
-            .take(4)
-            .collect::<Vec<_>>()
-            .try_into()
-            .unwrap();
-
-        let layers = [
-            libva::VADRMPRIMESurfaceDescriptorLayer {
-                drm_format: self.layout.format.0.into(),
-                num_planes: self.layout.planes.len() as u32,
-                object_index: [0, 0, 0, 0],
-                offset: self
-                    .layout
-                    .planes
-                    .iter()
-                    .map(|p| p.offset as u32)
-                    .chain(std::iter::repeat(0))
-                    .take(4)
-                    .collect::<Vec<_>>()
-                    .try_into()
-                    .unwrap(),
-                pitch: self
-                    .layout
-                    .planes
-                    .iter()
-                    .map(|p| p.stride as u32)
-                    .chain(std::iter::repeat(0))
-                    .take(4)
-                    .collect::<Vec<_>>()
-                    .try_into()
-                    .unwrap(),
-            },
-            Default::default(),
-            Default::default(),
-            Default::default(),
-        ];
-
-        libva::VADRMPRIMESurfaceDescriptor {
-            // TODO should we match and use VA_FOURCC_* here?
-            fourcc: self.layout.format.0.into(),
-            width: self.layout.size.width,
-            height: self.layout.size.height,
-            num_objects: 1,
-            objects,
-            num_layers: 1,
-            layers,
         }
     }
 }
